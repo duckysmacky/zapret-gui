@@ -61,6 +61,14 @@ pub fn is_valid_tag(tag: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
 }
 
+/// Upstream 2.0 moved to the zapret2 engine (`winws2.exe`, Lua strategies), which the runner can't drive yet.
+pub fn is_supported_tag(tag: &str) -> bool {
+    tag.split('.')
+        .next()
+        .and_then(|major| major.parse::<u32>().ok())
+        .is_some_and(|major| major < 2)
+}
+
 #[derive(Deserialize)]
 struct ApiAsset {
     name: String,
@@ -78,13 +86,18 @@ struct ApiRelease {
     assets: Vec<ApiAsset>,
 }
 
-/// Releases newest first; drafts, prereleases and releases without a `.zip` asset are skipped.
+/// Releases newest first; drafts, prereleases, unsupported versions and releases without a `.zip` asset are skipped.
 pub fn parse_releases(json: &str) -> Result<Vec<Release>, UpstreamError> {
     let releases: Vec<ApiRelease> = serde_json::from_str(json)
         .map_err(|error| UpstreamError::Network(format!("ответ GitHub: {error}")))?;
     Ok(releases
         .into_iter()
-        .filter(|release| !release.draft && !release.prerelease && is_valid_tag(&release.tag_name))
+        .filter(|release| {
+            !release.draft
+                && !release.prerelease
+                && is_valid_tag(&release.tag_name)
+                && is_supported_tag(&release.tag_name)
+        })
         .filter_map(|release| {
             let asset = release
                 .assets
@@ -230,6 +243,7 @@ mod tests {
     #[test]
     fn release_parsing() {
         let json = r#"[
+          {"tag_name":"2.0.0","assets":[{"name":"a.zip","browser_download_url":"https://github.com/a.zip"}]},
           {"tag_name":"1.10.4","assets":[
              {"name":"zapret-discord-youtube-1.10.4.rar","browser_download_url":"https://github.com/x/1.rar"},
              {"name":"zapret-discord-youtube-1.10.4.zip","browser_download_url":"https://github.com/x/1.zip"}]},
@@ -254,6 +268,11 @@ mod tests {
         assert!(!is_valid_tag("../x"));
         assert!(!is_valid_tag("a/b"));
         assert!(!is_valid_tag(".hidden"));
+        assert!(is_supported_tag("1.10.4"));
+        assert!(is_supported_tag("1.9.9b"));
+        assert!(!is_supported_tag("2.0.0"));
+        assert!(!is_supported_tag("10.0"));
+        assert!(!is_supported_tag("latest"));
         assert!(is_github_host("release-assets.githubusercontent.com"));
         assert!(!is_github_host("github.com.evil.example"));
     }
