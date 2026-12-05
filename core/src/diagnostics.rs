@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use crate::api::{CheckResult, CheckStatus, FixKind};
 use crate::platform::{PlatformError, ServiceInfo, System, SystemFacts};
-use crate::upstream::bundle;
+use crate::upstream::bundle::{self, EngineKind};
 
 pub const CONFLICTING_SERVICES: &[&str] = &["GoodbyeDPI", "discordfix_zapret", "winws1", "winws2"];
 /// Discord flavours: (folder under `%APPDATA%`, process image, label).
@@ -338,7 +338,10 @@ pub fn evaluate(facts: &Facts) -> Vec<CheckResult> {
 
     let windivert_active = installed(facts, "WinDivert")
         .is_some_and(|service| service.running || service.stop_pending);
-    checks.push(if windivert_active && !has_process(facts, "winws.exe") {
+    let winws_running = EngineKind::ALL
+        .iter()
+        .any(|kind| has_process(facts, kind.exe_name()));
+    checks.push(if windivert_active && !winws_running {
         check(
             15,
             "Конфликт WinDivert",
@@ -441,7 +444,9 @@ pub fn remove_conflicting_services(system: &dyn System) -> Result<(), PlatformEr
 /// "Remove Services" parity: `zapret` service, any winws, `WinDivert`, `WinDivert14`.
 pub fn remove_old_services(system: &dyn System) -> Result<(), PlatformError> {
     system.remove_service("zapret")?;
-    system.kill_processes("winws.exe")?;
+    for kind in EngineKind::ALL {
+        system.kill_processes(kind.exe_name())?;
+    }
     system.remove_service("WinDivert")?;
     let _ = system.remove_service("WinDivert14");
     Ok(())

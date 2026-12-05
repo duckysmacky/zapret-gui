@@ -10,7 +10,6 @@ use crate::api::{JobKind, RunState, ScanMode, WatchdogStatus};
 use crate::engine::{Engine, lock};
 use crate::paths::unix_now;
 use crate::prober::probe_targets;
-use crate::prober::targets::load_targets;
 
 const TICK: Duration = Duration::from_secs(30);
 const RETRY_DELAY: Duration = Duration::from_secs(10);
@@ -19,7 +18,7 @@ const NETWORK_SETTLE: Duration = Duration::from_secs(5);
 impl Engine {
     /// All critical targets work with the current winws.
     async fn light_probe(&self) -> bool {
-        let mut targets = load_targets(self.current_bundle_dir().as_deref());
+        let mut targets = self.probe_targets();
         targets.retain(|target| target.critical);
         probe_targets(&self.probe, &targets)
             .await

@@ -15,10 +15,36 @@ pub struct BundleMeta {
     pub installed_at: u64,
 }
 
-/// The folder holding `bin/winws.exe`: the staging dir itself or its single top-level folder
-/// (1.10.x archives have a `zapret-discord-youtube-<version>/` folder, 1.9.x ones are flat).
+/// The DPI-bypass engine a bundle ships: zapret (1.x releases) or zapret2 (2.x releases).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum EngineKind {
+    #[default]
+    Winws,
+    Winws2,
+}
+
+impl EngineKind {
+    pub const ALL: [EngineKind; 2] = [EngineKind::Winws, EngineKind::Winws2];
+
+    pub fn exe_name(self) -> &'static str {
+        match self {
+            EngineKind::Winws => "winws.exe",
+            EngineKind::Winws2 => "winws2.exe",
+        }
+    }
+}
+
+pub fn engine_kind(root: &Path) -> Option<EngineKind> {
+    EngineKind::ALL
+        .into_iter()
+        .find(|kind| root.join("bin").join(kind.exe_name()).is_file())
+}
+
+/// The folder holding `bin/winws.exe` or `bin/winws2.exe`: the staging dir itself or its single top-level folder
+/// (1.10.x+ archives have a `zapret-discord-youtube-<version>/` folder, 1.9.x ones are flat).
 pub fn find_root(staging: &Path) -> Option<PathBuf> {
-    if staging.join("bin").join("winws.exe").is_file() {
+    if engine_kind(staging).is_some() {
         return Some(staging.to_path_buf());
     }
     let subdirs: Vec<PathBuf> = std::fs::read_dir(staging)
@@ -28,7 +54,7 @@ pub fn find_root(staging: &Path) -> Option<PathBuf> {
         .filter(|path| path.is_dir())
         .collect();
     match subdirs.as_slice() {
-        [single] if single.join("bin").join("winws.exe").is_file() => Some(single.clone()),
+        [single] if engine_kind(single).is_some() => Some(single.clone()),
         _ => None,
     }
 }
@@ -82,8 +108,12 @@ pub fn load_strategies(root: &Path) -> Vec<Strategy> {
 
 /// Structure check after extraction (UPSTREAM.md "Verify").
 pub fn verify_structure(root: &Path) -> Result<(), String> {
-    if !root.join("bin").join("winws.exe").is_file() {
-        return Err("нет bin\\winws.exe".into());
+    match engine_kind(root) {
+        None => return Err("нет bin\\winws.exe или bin\\winws2.exe".into()),
+        Some(EngineKind::Winws2) if !root.join("lua").is_dir() => {
+            return Err("нет папки lua".into());
+        }
+        Some(_) => {}
     }
     if !has_windivert_driver(root) {
         return Err("нет драйвера WinDivert (.sys) в bin".into());
@@ -183,5 +213,19 @@ mod tests {
         std::fs::write(nested.join("bin/ACTIVE_GAME_UDP.bin"), "").unwrap();
         std::fs::write(nested.join("bin/stun.bin"), "").unwrap();
         assert_eq!(fakes(&nested), Some(vec!["stun".to_string()]));
+        assert_eq!(engine_kind(&nested), Some(EngineKind::Winws));
+    }
+
+    #[test]
+    fn zapret2_bundle_needs_lua() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("zapret-discord-youtube-2.0.0");
+        fake_bundle(&root);
+        std::fs::rename(root.join("bin/winws.exe"), root.join("bin/winws2.exe")).unwrap();
+        assert_eq!(find_root(dir.path()), Some(root.clone()));
+        assert_eq!(engine_kind(&root), Some(EngineKind::Winws2));
+        assert!(verify_structure(&root).is_err());
+        std::fs::create_dir(root.join("lua")).unwrap();
+        assert_eq!(verify_structure(&root), Ok(()));
     }
 }

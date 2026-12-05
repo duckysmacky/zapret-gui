@@ -13,8 +13,11 @@ use crate::logging::LogBuffer;
 use crate::paths::Paths;
 use crate::platform::{Platform, PlatformError, RunningWinws, System, WinwsDriver};
 use crate::prober::ProbeBackend;
+use crate::prober::targets::{Target, load_targets, relax_for_youtube_ws};
+use crate::upstream::bundle::EngineKind;
 use crate::upstream::github::{self, Release};
 use crate::upstream::parser::Strategy;
+use crate::upstream::youtube_ws::{YoutubeWs, parse_youtube_ws};
 use crate::upstream::{UpstreamError, bundle};
 use crate::{diagnostics, hosts, lists, runner, uliana};
 
@@ -55,6 +58,8 @@ pub(crate) struct BundleInfo {
     pub strategies: Vec<Strategy>,
     pub fakes: Option<Vec<String>>,
     pub list_files: Vec<String>,
+    pub engine: EngineKind,
+    pub youtube_ws: Option<YoutubeWs>,
 }
 
 /// State that isn't persisted.
@@ -199,6 +204,10 @@ impl Engine {
                 available: available.clone(),
                 discord_udp: config.fake_discord_udp.clone(),
                 game_udp: config.fake_game_udp.clone(),
+            }),
+            youtube_ws: bundle.youtube_ws.as_ref().map(|ws| YoutubeWsState {
+                modes: ws.mode_names(),
+                selected: config.youtube_ws_mode.clone(),
             }),
             user_lists: config.user_lists.clone(),
             upstream_list_files: bundle.list_files.clone(),
@@ -371,6 +380,20 @@ impl Engine {
         lock(&self.runtime).installed = installed;
     }
 
+    /// The current bundle's probe targets, with criticality adjusted for its YouTube WS mode.
+    pub(crate) fn probe_targets(&self) -> Vec<Target> {
+        let mut targets = load_targets(self.current_bundle_dir().as_deref());
+        let mode = lock(&self.config).youtube_ws_mode.clone();
+        let ws_active = lock(&self.bundle)
+            .youtube_ws
+            .as_ref()
+            .is_some_and(|ws| ws.active_mode(&mode).is_some());
+        if ws_active {
+            relax_for_youtube_ws(&mut targets);
+        }
+        targets
+    }
+
     /// Re-reads strategies, fakes and list names of the current bundle.
     pub(crate) async fn reload_bundle(&self) {
         let info = match self.current_bundle_dir() {
@@ -378,6 +401,10 @@ impl Engine {
                 strategies: bundle::load_strategies(&dir),
                 fakes: bundle::fakes(&dir),
                 list_files: bundle::list_files(&dir),
+                engine: bundle::engine_kind(&dir).unwrap_or_default(),
+                youtube_ws: std::fs::read(dir.join("service.bat"))
+                    .ok()
+                    .and_then(|bytes| parse_youtube_ws(&String::from_utf8_lossy(&bytes))),
             })
             .await
             .unwrap_or_default(),
@@ -468,6 +495,12 @@ impl Engine {
             }
             Command::SetIpsetMode { ipset_mode } => {
                 self.edit_config(|config| config.ipset_mode = ipset_mode);
+                self.restart_if_running().await;
+                self.emit();
+                Ok(Reply::Ok)
+            }
+            Command::SetYoutubeWsMode { mode } => {
+                self.edit_config(|config| config.youtube_ws_mode = mode);
                 self.restart_if_running().await;
                 self.emit();
                 Ok(Reply::Ok)
@@ -852,14 +885,19 @@ impl Engine {
             .map(str::to_string)
             .or(config.active_strategy.clone())
             .ok_or(CoreError::NoStrategy)?;
-        let (strategy, fakes) = {
+        let (strategy, fakes, engine, youtube_ws) = {
             let bundle = lock(&self.bundle);
             let strategy = bundle
                 .strategies
                 .iter()
                 .find(|strategy| strategy.name == name && strategy.is_usable())
                 .cloned();
-            (strategy, bundle.fakes.clone().unwrap_or_default())
+            (
+                strategy,
+                bundle.fakes.clone().unwrap_or_default(),
+                bundle.engine,
+                bundle.youtube_ws.clone(),
+            )
         };
         let strategy = strategy
             .ok_or_else(|| CoreError::InvalidInput(format!("Стратегия «{name}» недоступна.")))?;
@@ -949,6 +987,9 @@ impl Engine {
             game_udp_ports: &config.game_udp_ports,
             fake_discord_udp: fake_discord.as_deref(),
             fake_game_udp: fake_game.as_deref(),
+            engine,
+            youtube_ws: youtube_ws.as_ref(),
+            youtube_ws_mode: &config.youtube_ws_mode,
         };
         let spec = runner::launch_spec(&strategy, &bundle_dir, &runtime_lists, &settings);
         tracing::info!(

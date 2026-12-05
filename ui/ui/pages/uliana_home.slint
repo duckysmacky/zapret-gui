@@ -251,6 +251,22 @@ export component UlianaHomePage inherits Rectangle {
                     }
                 }
 
+                if AppState.youtube-ws-supported: Card {
+                    CardHeader {
+                        icon: @image-url("../icons/zap.svg");
+                        title: "Если не грузятся видео на YouTube";
+                        description: "Особый режим для видео на YouTube. Если ролики не грузятся, выбери ws-disorder (или попробуй другие). Видео может грузиться чуть медленнее.";
+                    }
+
+                    ComboBox {
+                        model: AppState.youtube-ws-modes;
+                        current-index <=> AppState.youtube-ws-index;
+                        selected => {
+                            Commands.set-youtube-ws-mode(self.current-index);
+                        }
+                    }
+                }
+
                 Card {
                     CardHeader {
                         icon: AppState.watchdog-state == 3 ? @image-url("../icons/shield-off.svg") : @image-url("../icons/shield-check.svg");

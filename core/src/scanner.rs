@@ -9,7 +9,7 @@ use crate::api::*;
 use crate::config::result_key;
 use crate::engine::{Engine, lock};
 use crate::paths::unix_now;
-use crate::prober::targets::{DpiTarget, Target, load_targets};
+use crate::prober::targets::{DpiTarget, Target};
 use crate::prober::{probe_dpi, probe_targets};
 use crate::upstream::parser::{Strategy, natural_key};
 
@@ -210,7 +210,7 @@ impl Engine {
                     .cloned()
             })
         };
-        let mut targets = load_targets(self.current_bundle_dir().as_deref());
+        let mut targets = self.probe_targets();
         if mode == ScanMode::Quick {
             targets.retain(|target| target.critical);
         }
@@ -290,7 +290,7 @@ impl Engine {
         let previous = self.previous_state();
         let strategies = self.usable_strategies(&names);
         let targets = match mode {
-            TestMode::Standard => load_targets(self.current_bundle_dir().as_deref()),
+            TestMode::Standard => self.probe_targets(),
             TestMode::Dpi => Vec::new(),
         };
         let suite = match mode {

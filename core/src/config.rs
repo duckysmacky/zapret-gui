@@ -29,6 +29,8 @@ pub struct Config {
     /// Chosen fake per slot (file name without `.bin`); `None` = the bundle's own `ACTIVE_*` file.
     pub fake_discord_udp: Option<String>,
     pub fake_game_udp: Option<String>,
+    /// Upstream 2.x YouTube WS mode name; ignored by 1.x bundles.
+    pub youtube_ws_mode: String,
     pub user_lists: UserLists,
     pub settings: Settings,
     /// Key: `<bundle version>/<strategy name>`.
@@ -50,6 +52,7 @@ impl Default for Config {
             ipset_mode: IpsetMode::Loaded,
             fake_discord_udp: None,
             fake_game_udp: None,
+            youtube_ws_mode: crate::upstream::youtube_ws::DEFAULT_MODE.into(),
             user_lists: UserLists::default(),
             settings: Settings::default(),
             strategy_results: BTreeMap::new(),

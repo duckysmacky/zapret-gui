@@ -313,3 +313,81 @@ async fn not_elevated_blocks_admin_actions() {
         Err(CoreError::NotElevated)
     );
 }
+
+/// A 2.x bundle built from the upstream 2.0.0 fixtures.
+fn fake_zapret2_bundle(paths: &Paths) {
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/2.0.0");
+    let root = paths.bundle_dir("2.0");
+    for dir in ["bin", "lists", "lua"] {
+        std::fs::create_dir_all(root.join(dir)).unwrap();
+    }
+    std::fs::write(root.join("bin/winws2.exe"), "").unwrap();
+    std::fs::write(root.join("bin/WinDivert64.sys"), "").unwrap();
+    std::fs::write(root.join("bin/ACTIVE_DISCORD_UDP.bin"), "x").unwrap();
+    std::fs::write(root.join("bin/stun.bin"), "x").unwrap();
+    std::fs::write(root.join("lists/list-general.txt"), "discord.com\n").unwrap();
+    for entry in std::fs::read_dir(&fixtures).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|ext| ext == "bat") {
+            std::fs::copy(&path, root.join(path.file_name().unwrap())).unwrap();
+        }
+    }
+    let meta = BundleMeta {
+        version: "2.0".into(),
+        sha256: "00".into(),
+        installed_at: 0,
+    };
+    std::fs::write(root.join(META_FILE), serde_json::to_string(&meta).unwrap()).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn zapret2_bundle_and_youtube_ws() {
+    let dir = tempfile::tempdir().unwrap();
+    fake_zapret2_bundle(&Paths::under(dir.path()));
+    let engine = engine(dir.path(), Scenario::default()).await;
+    engine
+        .handle(Command::SelectUpstreamVersion {
+            version_tag: "2.0".into(),
+        })
+        .await
+        .unwrap();
+    let state = wait_until(&engine, "switch to 2.0", |state| {
+        state.job.is_none() && state.current_version.as_deref() == Some("2.0")
+    })
+    .await;
+    assert!(state.strategies.iter().all(|s| s.parse_error.is_none()));
+    let ws = state.youtube_ws.unwrap();
+    assert_eq!(ws.modes.len(), 4);
+    assert_eq!(ws.selected, "ws-disorder");
+
+    engine
+        .handle(Command::SetYoutubeWsMode {
+            mode: "disabled".into(),
+        })
+        .await
+        .unwrap();
+    assert_eq!(engine.snapshot().youtube_ws.unwrap().selected, "disabled");
+
+    engine
+        .handle(Command::SetActiveStrategy {
+            strategy_name: "general".into(),
+        })
+        .await
+        .unwrap();
+    engine.handle(Command::Enable).await.unwrap();
+    assert_eq!(engine.snapshot().run_state, RunState::Running);
+
+    engine
+        .handle(Command::SelectUpstreamVersion {
+            version_tag: "1.0".into(),
+        })
+        .await
+        .unwrap();
+    let state = wait_until(&engine, "switch to 1.0", |state| {
+        state.job.is_none() && state.current_version.as_deref() == Some("1.0")
+    })
+    .await;
+    assert_eq!(state.youtube_ws, None);
+    assert_eq!(state.run_state, RunState::Running);
+    engine.handle(Command::Shutdown).await.unwrap();
+}

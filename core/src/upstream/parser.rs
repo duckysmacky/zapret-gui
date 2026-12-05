@@ -9,7 +9,13 @@ pub const KNOWN_VARIABLES: &[&str] = &[
     "GameFilter",
     "GameFilterTCP",
     "GameFilterUDP",
+    "LUA",
+    "YoutubeWSOptions",
+    "YoutubeWSProfile",
 ];
+
+/// Launch executables, longest first so `winws2.exe` is never cut to `winws.exe`'s match.
+const EXECUTABLES: &[&str] = &["winws2.exe", "winws.exe"];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Strategy {
@@ -42,6 +48,7 @@ pub fn parse_strategy(name: &str, text: &str) -> Strategy {
 }
 
 /// Logical lines: CRLF normalized, `^` line continuations joined with a space.
+/// Like cmd, blank lines right after a continuation don't end the command.
 fn logical_lines(text: &str) -> Vec<String> {
     let text = text
         .strip_prefix('\u{feff}')
@@ -49,8 +56,13 @@ fn logical_lines(text: &str) -> Vec<String> {
         .replace("\r\n", "\n");
     let mut lines = Vec::new();
     let mut current = String::new();
+    let mut continuing = false;
     for raw_line in text.split('\n') {
         let trimmed = raw_line.trim_end();
+        if continuing && trimmed.is_empty() {
+            continue;
+        }
+        continuing = trimmed.ends_with('^');
         if let Some(without_caret) = trimmed.strip_suffix('^') {
             current.push_str(without_caret);
             current.push(' ');
@@ -66,22 +78,26 @@ fn logical_lines(text: &str) -> Vec<String> {
 }
 
 fn parse_args(text: &str) -> Result<Vec<String>, String> {
-    let launch_line = logical_lines(text)
+    let (launch_line, position, executable) = logical_lines(text)
         .into_iter()
-        .find(|line| {
+        .find_map(|line| {
             let lower = line.trim_start().to_lowercase();
-            lower.contains("winws.exe") && !lower.starts_with("::") && !lower.starts_with("rem ")
+            if lower.starts_with("::") || lower.starts_with("rem ") {
+                return None;
+            }
+            let lower = line.to_lowercase();
+            EXECUTABLES.iter().find_map(|executable| {
+                lower
+                    .find(executable)
+                    .map(|position| (line.clone(), position, *executable))
+            })
         })
-        .ok_or_else(|| "не найдена строка запуска winws.exe".to_string())?;
-    let position = launch_line
-        .to_lowercase()
-        .find("winws.exe")
-        .ok_or_else(|| "не найдена строка запуска winws.exe".to_string())?;
-    let rest = &launch_line[position + "winws.exe".len()..];
+        .ok_or_else(|| "не найдена строка запуска winws".to_string())?;
+    let rest = &launch_line[position + executable.len()..];
     let rest = rest.strip_prefix('"').unwrap_or(rest);
     let args = tokenize(rest)?;
     if args.is_empty() {
-        return Err("у winws.exe нет аргументов".into());
+        return Err(format!("у {executable} нет аргументов"));
     }
     for arg in &args {
         check_variables(arg)?;
@@ -91,7 +107,7 @@ fn parse_args(text: &str) -> Result<Vec<String>, String> {
 
 /// cmd-style tokenizing: whitespace splits, double quotes group (and are removed),
 /// `^` outside quotes escapes the next character.
-fn tokenize(text: &str) -> Result<Vec<String>, String> {
+pub(crate) fn tokenize(text: &str) -> Result<Vec<String>, String> {
     let mut tokens = Vec::new();
     let mut current = String::new();
     let mut has_token = false;
@@ -130,7 +146,7 @@ fn tokenize(text: &str) -> Result<Vec<String>, String> {
     Ok(tokens)
 }
 
-fn check_variables(arg: &str) -> Result<(), String> {
+pub(crate) fn check_variables(arg: &str) -> Result<(), String> {
     let mut rest = arg;
     while let Some(start) = rest.find('%') {
         let after = &rest[start + 1..];
@@ -182,6 +198,23 @@ mod tests {
                 "--a=1",
                 "--hostlist=%LISTS%list general.txt",
                 "--fake-tls=!",
+                "--new"
+            ]
+        );
+    }
+
+    #[test]
+    fn winws2_launch_with_blank_continuation_lines() {
+        let text = "start \"zapret\" /min \"%BIN%winws2.exe\" --wf-tcp-out=443 %YoutubeWSOptions% ^\r\n\r\n--lua-init=@\"%LUA%blobs.lua\" ^\r\n\r\n--name=\"Domain TLS\" ^\r\n--new\r\n\r\necho done\r\n";
+        let strategy = parse_strategy("v2", text);
+        assert_eq!(strategy.parse_error, None);
+        assert_eq!(
+            strategy.args,
+            vec![
+                "--wf-tcp-out=443",
+                "%YoutubeWSOptions%",
+                "--lua-init=@%LUA%blobs.lua",
+                "--name=Domain TLS",
                 "--new"
             ]
         );

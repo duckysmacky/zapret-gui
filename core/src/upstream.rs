@@ -4,6 +4,7 @@ pub mod bundle;
 pub mod extract;
 pub mod github;
 pub mod parser;
+pub mod youtube_ws;
 
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -66,7 +67,9 @@ pub fn install_archive(
     let outcome = (|| {
         extract::extract_zip(archive, &staging)?;
         let root = bundle::find_root(&staging).ok_or_else(|| {
-            UpstreamError::InvalidArchive("не найдена папка с bin\\winws.exe".into())
+            UpstreamError::InvalidArchive(
+                "не найдена папка с bin\\winws.exe или bin\\winws2.exe".into(),
+            )
         })?;
         bundle::verify_structure(&root).map_err(UpstreamError::InvalidArchive)?;
         if !bundle::load_strategies(&root)

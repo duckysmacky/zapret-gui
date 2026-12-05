@@ -42,6 +42,7 @@ use super::{
 };
 use crate::paths::Paths;
 use crate::prober::RealProbe;
+use crate::upstream::bundle::EngineKind;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// Standard `DELETE` access right.
@@ -698,8 +699,13 @@ impl WinwsDriver for WindowsDriver {
 
     async fn kill_leftovers(&self) -> Result<usize, PlatformError> {
         let system = self.system.clone();
-        tokio::task::spawn_blocking(move || system.kill_processes("winws.exe"))
-            .await
-            .map_err(|error| PlatformError::Failed(error.to_string()))?
+        tokio::task::spawn_blocking(move || {
+            EngineKind::ALL
+                .iter()
+                .map(|kind| system.kill_processes(kind.exe_name()))
+                .sum::<Result<usize, PlatformError>>()
+        })
+        .await
+        .map_err(|error| PlatformError::Failed(error.to_string()))?
     }
 }

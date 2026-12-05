@@ -6,7 +6,7 @@ use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use zapret_core::report::result_lines;
 use zapret_core::{
     AppState as CoreState, CheckStatus, FixKind, GameFilterMode, IpsetMode, JobKind, RunState,
-    ScanSummary, TestMode, Theme,
+    ScanSummary, TestMode, Theme, YoutubeWsState,
 };
 
 use crate::{AppState, CheckRow, MainWindow, StrategyRow};
@@ -332,6 +332,21 @@ pub fn theme_index(theme: Theme) -> i32 {
     }
 }
 
+fn youtube_ws_label(mode: &str) -> String {
+    match mode {
+        "disabled" => "Выключен".into(),
+        other => other.into(),
+    }
+}
+
+/// The selected mode's index; an unknown selection runs as disabled, so it shows as disabled.
+fn youtube_ws_index(youtube_ws: &YoutubeWsState) -> i32 {
+    let position = |name: &str| youtube_ws.modes.iter().position(|mode| mode == name);
+    position(&youtube_ws.selected)
+        .or_else(|| position("disabled"))
+        .map_or(0, |index| index as i32)
+}
+
 fn strings(values: Vec<String>) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(
         values
@@ -486,6 +501,20 @@ pub fn apply(ui: &MainWindow, state: &CoreState) {
         global.set_fake_game_index(index_of(&fakes.game_udp));
     }
 
+    global.set_youtube_ws_supported(state.youtube_ws.is_some());
+    if let Some(youtube_ws) = &state.youtube_ws {
+        if changed(&|s| format!("{:?}", s.youtube_ws.as_ref().map(|ws| &ws.modes))) {
+            global.set_youtube_ws_modes(strings(
+                youtube_ws
+                    .modes
+                    .iter()
+                    .map(|mode| youtube_ws_label(mode))
+                    .collect(),
+            ));
+        }
+        global.set_youtube_ws_index(youtube_ws_index(youtube_ws));
+    }
+
     global.set_checks(ModelRc::new(VecModel::from(check_rows(state))));
     global.set_test_report(test_report(state).into());
     global.set_hosts_backup_available(state.hosts_backup_available);
@@ -588,6 +617,7 @@ mod tests {
             watchdog: WatchdogStatus::default(),
             settings: Settings::default(),
             fakes: None,
+            youtube_ws: None,
             user_lists: UserLists::default(),
             upstream_list_files: vec![],
             checks: vec![],

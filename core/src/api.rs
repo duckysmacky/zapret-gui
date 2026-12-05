@@ -315,6 +315,13 @@ pub struct Fakes {
     pub game_udp: Option<String>,
 }
 
+/// Upstream 2.x "YouTube WS" switch: a separate googlevideo profile, mode names parsed from `service.bat`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct YoutubeWsState {
+    pub modes: Vec<String>,
+    pub selected: String,
+}
+
 /// Full snapshot of everything the UI shows. The single source of truth for the UI.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AppState {
@@ -339,6 +346,8 @@ pub struct AppState {
     pub watchdog: WatchdogStatus,
     pub settings: Settings,
     pub fakes: Option<Fakes>,
+    /// `None` when the current bundle has no YouTube WS modes (1.x).
+    pub youtube_ws: Option<YoutubeWsState>,
     pub user_lists: UserLists,
     pub upstream_list_files: Vec<String>,
     pub checks: Vec<CheckResult>,
@@ -376,6 +385,9 @@ pub enum Command {
     },
     SetIpsetMode {
         ipset_mode: IpsetMode,
+    },
+    SetYoutubeWsMode {
+        mode: String,
     },
     UpdateIpsetList,
     RunScan {

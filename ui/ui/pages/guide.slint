@@ -87,7 +87,7 @@ export component GuidePage inherits ScrollView {
         GuideSection {
             icon: @image-url("../icons/house.svg");
             title: "Главная";
-            summary: "Кнопка включения, выбор стратегии, игровой режим, сторож и проверка системы.";
+            summary: "Кнопка включения, выбор стратегии, игровой режим, YouTube WS, сторож и проверка системы.";
 
             GuideHeading {
                 text: "Большая кнопка";
@@ -115,6 +115,14 @@ export component GuidePage inherits ScrollView {
 
             GuideText {
                 text: "Включайте, если не подключается онлайн-игра. Режимы: «TCP и UDP», «Только TCP», «Только UDP». Включённый режим виден в строке состояния внизу окна. Диапазоны портов меняются в «Настройках».";
+            }
+
+            GuideHeading {
+                text: "YouTube WS";
+            }
+
+            GuideText {
+                text: "Есть только в zapret 2.0 и новее. Отдельный режим для загрузки видео с YouTube: чаще помогает, если видео не грузятся, но скорость может быть ниже. ws-disorder стоит по умолчанию, ws-fake и ws-disorder2 запасные. «Выключен» убирает режим. Если видео грузятся и без него, его можно выключить.";
             }
 
             GuideHeading {

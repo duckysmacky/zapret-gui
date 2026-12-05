@@ -5,7 +5,9 @@ use std::path::Path;
 use crate::api::GameFilterMode;
 use crate::paths::with_trailing_separator;
 use crate::platform::WinwsLaunchSpec;
+use crate::upstream::bundle::EngineKind;
 use crate::upstream::parser::Strategy;
+use crate::upstream::youtube_ws::YoutubeWs;
 
 /// Upstream's "effectively nothing" port.
 pub const NO_PORTS: &str = "12";
@@ -63,13 +65,23 @@ pub struct LaunchSettings<'a> {
     /// Chosen fake names (without `.bin`), already checked to exist in the bundle.
     pub fake_discord_udp: Option<&'a str>,
     pub fake_game_udp: Option<&'a str>,
+    pub engine: EngineKind,
+    /// The bundle's YouTube WS modes (2.x only) and the selected mode name.
+    pub youtube_ws: Option<&'a YoutubeWs>,
+    pub youtube_ws_mode: &'a str,
 }
 
-/// Substitutes `%BIN%`, `%LISTS%`, the game filter variables and the active fakes.
+pub struct LaunchDirs<'a> {
+    /// Directories with a trailing separator, as upstream's `%BIN%` / `%LISTS%` / `%LUA%` expect.
+    pub bin: &'a str,
+    pub lists: &'a str,
+    pub lua: &'a str,
+}
+
+/// Substitutes `%BIN%`, `%LISTS%`, `%LUA%`, the game filter and YouTube WS variables and the active fakes.
 pub fn substitute_args(
     args: &[String],
-    bin_dir: &str,
-    lists_dir: &str,
+    dirs: &LaunchDirs,
     settings: &LaunchSettings,
 ) -> Vec<String> {
     let (game_any, game_tcp, game_udp) = game_filter_ports(
@@ -77,22 +89,64 @@ pub fn substitute_args(
         settings.game_tcp_ports,
         settings.game_udp_ports,
     );
-    args.iter()
-        .map(|arg| {
-            let mut arg = arg.clone();
-            if let Some(fake) = settings.fake_discord_udp {
-                arg = arg.replace("%BIN%ACTIVE_DISCORD_UDP.bin", &format!("%BIN%{fake}.bin"));
+    let ws = settings
+        .youtube_ws
+        .and_then(|ws| Some((ws, ws.active_mode(settings.youtube_ws_mode)?)));
+
+    let mut result: Vec<String> = args
+        .iter()
+        .flat_map(|arg| match (arg.as_str(), ws) {
+            ("%YoutubeWSOptions%", Some((ws, mode))) => ws.options_args(mode),
+            ("%YoutubeWSProfile%", Some((ws, mode))) => ws.profile_args(mode),
+            ("%YoutubeWSOptions%" | "%YoutubeWSProfile%", None) => Vec::new(),
+            _ => vec![arg.clone()],
+        })
+        .map(|mut arg| {
+            if settings.engine == EngineKind::Winws {
+                if let Some(fake) = settings.fake_discord_udp {
+                    arg = arg.replace("%BIN%ACTIVE_DISCORD_UDP.bin", &format!("%BIN%{fake}.bin"));
+                }
+                if let Some(fake) = settings.fake_game_udp {
+                    arg = arg.replace("%BIN%ACTIVE_GAME_UDP.bin", &format!("%BIN%{fake}.bin"));
+                }
             }
-            if let Some(fake) = settings.fake_game_udp {
-                arg = arg.replace("%BIN%ACTIVE_GAME_UDP.bin", &format!("%BIN%{fake}.bin"));
-            }
-            arg.replace("%BIN%", bin_dir)
-                .replace("%LISTS%", lists_dir)
+            arg.replace("%BIN%", dirs.bin)
+                .replace("%LISTS%", dirs.lists)
+                .replace("%LUA%", dirs.lua)
                 .replace("%GameFilterTCP%", &game_tcp)
                 .replace("%GameFilterUDP%", &game_udp)
                 .replace("%GameFilter%", &game_any)
         })
-        .collect()
+        .collect();
+
+    if settings.engine == EngineKind::Winws2 {
+        let overrides: Vec<String> = [
+            ("ACTIVE_DISCORD", settings.fake_discord_udp),
+            ("ACTIVE_GAME", settings.fake_game_udp),
+        ]
+        .into_iter()
+        .filter_map(|(blob, fake)| lua_blob_override(blob, &format!("{}{}.bin", dirs.bin, fake?)))
+        .collect();
+        // After the last `--lua-init`, so they run after upstream's blobs.lua has set the defaults.
+        let position = result
+            .iter()
+            .rposition(|arg| arg.starts_with("--lua-init="))
+            .map_or(0, |index| index + 1);
+        result.splice(position..position, overrides);
+    }
+    result
+}
+
+/// Inline Lua that replaces a zapret2 blob with a file's contents. `--blob` can't do it: it runs before `--lua-init`.
+fn lua_blob_override(blob: &str, path: &str) -> Option<String> {
+    if path.contains("]==]") {
+        tracing::warn!("fake path not usable in Lua: {path}");
+        return None;
+    }
+    Some(format!(
+        "--lua-init={blob}=(function() local f=assert(io.open([==[{path}]==],\"rb\")) \
+         local d=f:read(\"*a\") f:close() return d end)()"
+    ))
 }
 
 pub fn launch_spec(
@@ -102,14 +156,14 @@ pub fn launch_spec(
     settings: &LaunchSettings,
 ) -> WinwsLaunchSpec {
     let bin_dir = bundle_dir.join("bin");
+    let dirs = LaunchDirs {
+        bin: &with_trailing_separator(&bin_dir),
+        lists: &with_trailing_separator(runtime_lists_dir),
+        lua: &with_trailing_separator(&bundle_dir.join("lua")),
+    };
     WinwsLaunchSpec {
-        executable: bin_dir.join("winws.exe"),
-        args: substitute_args(
-            &strategy.args,
-            &with_trailing_separator(&bin_dir),
-            &with_trailing_separator(runtime_lists_dir),
-            settings,
-        ),
+        executable: bin_dir.join(settings.engine.exe_name()),
+        args: substitute_args(&strategy.args, &dirs, settings),
         working_dir: bin_dir,
         strategy_name: strategy.name.clone(),
     }
@@ -155,6 +209,81 @@ mod tests {
         );
     }
 
+    const DIRS: LaunchDirs = LaunchDirs {
+        bin: "C:\\b\\bin\\",
+        lists: "C:\\r\\lists\\",
+        lua: "C:\\b\\lua\\",
+    };
+
+    #[test]
+    fn zapret2_ws_splice_and_fakes() {
+        let ws = YoutubeWs {
+            modes: vec![crate::upstream::youtube_ws::WsMode {
+                name: "ws".into(),
+                actions: vec!["--act".into()],
+                extra: vec!["--extra".into()],
+            }],
+            options: vec!["--lua-init=@%LUA%ws.lua".into()],
+            profile: vec![
+                "--name=WS".into(),
+                "%YoutubeWSActions%".into(),
+                "--new".into(),
+            ],
+        };
+        let args: Vec<String> = [
+            "--wf-tcp-out=443",
+            "%YoutubeWSOptions%",
+            "--lua-init=@%LUA%blobs.lua",
+            "%YoutubeWSProfile%",
+            "--lua-desync=fake:blob=ACTIVE_DISCORD",
+        ]
+        .iter()
+        .map(|arg| arg.to_string())
+        .collect();
+        let mut settings = LaunchSettings {
+            game_filter: GameFilterMode::Off,
+            game_tcp_ports: "1024-65535",
+            game_udp_ports: "1024-65535",
+            fake_discord_udp: Some("stun"),
+            fake_game_udp: None,
+            engine: EngineKind::Winws2,
+            youtube_ws: Some(&ws),
+            youtube_ws_mode: "ws",
+        };
+        let result = substitute_args(&args, &DIRS, &settings);
+        assert_eq!(
+            result[..4],
+            [
+                "--wf-tcp-out=443",
+                "--lua-init=@C:\\b\\lua\\ws.lua",
+                "--extra",
+                "--lua-init=@C:\\b\\lua\\blobs.lua",
+            ]
+        );
+        assert!(result[4].starts_with("--lua-init=ACTIVE_DISCORD="));
+        assert!(result[4].contains("[==[C:\\b\\bin\\stun.bin]==]"));
+        assert_eq!(
+            result[5..],
+            [
+                "--name=WS",
+                "--act",
+                "--new",
+                "--lua-desync=fake:blob=ACTIVE_DISCORD"
+            ]
+        );
+
+        settings.youtube_ws_mode = "disabled";
+        settings.fake_discord_udp = None;
+        assert_eq!(
+            substitute_args(&args, &DIRS, &settings),
+            vec![
+                "--wf-tcp-out=443",
+                "--lua-init=@C:\\b\\lua\\blobs.lua",
+                "--lua-desync=fake:blob=ACTIVE_DISCORD"
+            ]
+        );
+    }
+
     #[test]
     fn substitution() {
         let args: Vec<String> = [
@@ -174,8 +303,11 @@ mod tests {
             game_udp_ports: "1024-65535",
             fake_discord_udp: Some("stun"),
             fake_game_udp: None,
+            engine: EngineKind::Winws,
+            youtube_ws: None,
+            youtube_ws_mode: "",
         };
-        let result = substitute_args(&args, "C:\\b\\bin\\", "C:\\r\\lists\\", &settings);
+        let result = substitute_args(&args, &DIRS, &settings);
         assert_eq!(
             result,
             vec![

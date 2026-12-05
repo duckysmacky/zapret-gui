@@ -308,6 +308,15 @@ pub fn wire(ui: &MainWindow, ctx: Ctx, quit: impl Fn() + 'static) {
         })
     });
     let c = ctx.clone();
+    commands.on_set_youtube_ws_mode(move |index| {
+        let mode = bridge::last_state()
+            .and_then(|state| state.youtube_ws)
+            .and_then(|youtube_ws| youtube_ws.modes.get(usize::try_from(index).ok()?).cloned());
+        if let Some(mode) = mode {
+            c.send(Command::SetYoutubeWsMode { mode });
+        }
+    });
+    let c = ctx.clone();
     commands.on_finish_first_run(move || c.send(Command::FinishFirstRun));
     let c = ctx.clone();
     commands.on_confirmed(move |action| {

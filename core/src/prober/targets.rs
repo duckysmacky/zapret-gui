@@ -125,6 +125,15 @@ pub fn targets_from_text(text: Option<&str>) -> Vec<Target> {
     targets
 }
 
+/// Upstream 2.x: with YouTube WS on, the video redirect check can misreport, so it can't fail a strategy.
+pub fn relax_for_youtube_ws(targets: &mut [Target]) {
+    for target in targets {
+        if normalized(&target.name) == "youtubevideoredirect" {
+            target.critical = false;
+        }
+    }
+}
+
 pub fn load_targets(bundle_dir: Option<&Path>) -> Vec<Target> {
     let text = bundle_dir
         .and_then(|dir| std::fs::read_to_string(dir.join("utils").join("targets.txt")).ok());
@@ -158,6 +167,22 @@ pub fn parse_dpi_suite(json: &str) -> Option<Vec<DpiTarget>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn youtube_ws_relaxes_only_the_redirect() {
+        let mut targets = targets_from_text(None);
+        let critical_before = targets.iter().filter(|target| target.critical).count();
+        relax_for_youtube_ws(&mut targets);
+        let redirect = targets
+            .iter()
+            .find(|target| target.name == "YouTube Video Redirect")
+            .unwrap();
+        assert!(!redirect.critical);
+        assert_eq!(
+            targets.iter().filter(|target| target.critical).count(),
+            critical_before - 1
+        );
+    }
 
     #[test]
     fn upstream_format() {
