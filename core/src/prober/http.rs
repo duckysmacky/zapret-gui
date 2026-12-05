@@ -21,6 +21,7 @@ pub fn variant_clients(timeout: Duration, connect_timeout: Duration) -> VariantC
             .timeout(timeout)
             .connect_timeout(connect_timeout)
             .redirect(redirect::Policy::none())
+            .no_proxy()
             .http1_only()
             .user_agent(concat!("zapret-gui/", env!("CARGO_PKG_VERSION")))
     };
