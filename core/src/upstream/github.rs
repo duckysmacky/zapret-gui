@@ -61,12 +61,12 @@ pub fn is_valid_tag(tag: &str) -> bool {
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
 }
 
-/// Upstream 2.0 moved to the zapret2 engine (`winws2.exe`, Lua strategies), which the runner can't drive yet.
+/// Majors the runner knows how to drive: 1.x (zapret) and 2.x (zapret2). A new major likely means a new engine.
 pub fn is_supported_tag(tag: &str) -> bool {
     tag.split('.')
         .next()
         .and_then(|major| major.parse::<u32>().ok())
-        .is_some_and(|major| major < 2)
+        .is_some_and(|major| major < 3)
 }
 
 #[derive(Deserialize)]
@@ -243,7 +243,7 @@ mod tests {
     #[test]
     fn release_parsing() {
         let json = r#"[
-          {"tag_name":"2.0.0","assets":[{"name":"a.zip","browser_download_url":"https://github.com/a.zip"}]},
+          {"tag_name":"3.0.0","assets":[{"name":"a.zip","browser_download_url":"https://github.com/a.zip"}]},
           {"tag_name":"1.10.4","assets":[
              {"name":"zapret-discord-youtube-1.10.4.rar","browser_download_url":"https://github.com/x/1.rar"},
              {"name":"zapret-discord-youtube-1.10.4.zip","browser_download_url":"https://github.com/x/1.zip"}]},
@@ -270,7 +270,8 @@ mod tests {
         assert!(!is_valid_tag(".hidden"));
         assert!(is_supported_tag("1.10.4"));
         assert!(is_supported_tag("1.9.9b"));
-        assert!(!is_supported_tag("2.0.0"));
+        assert!(is_supported_tag("2.0.0"));
+        assert!(!is_supported_tag("3.0"));
         assert!(!is_supported_tag("10.0"));
         assert!(!is_supported_tag("latest"));
         assert!(is_github_host("release-assets.githubusercontent.com"));
