@@ -50,6 +50,8 @@ export global AppState {
     in-out property <int> game-filter;
     in-out property <string> game-tcp-ports;
     in-out property <string> game-udp-ports;
+    in-out property <string> custom-tcp-ports;
+    in-out property <string> custom-udp-ports;
     // 0 none, 1 loaded, 2 any
     in-out property <int> ipset-mode: 1;
     in property <bool> ipset-list-updated;
@@ -106,6 +108,7 @@ export global Commands {
     callback select-strategy(string);
     callback set-game-filter(int);
     callback set-game-ports(string, string);
+    callback set-custom-ports(string, string);
     callback set-ipset-mode(int);
     callback update-ipset-list();
     // full scan when true

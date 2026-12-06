@@ -438,6 +438,10 @@ pub fn apply(ui: &MainWindow, state: &CoreState) {
         global.set_game_tcp_ports(state.game_tcp_ports.clone().into());
         global.set_game_udp_ports(state.game_udp_ports.clone().into());
     }
+    if changed(&|s| s.custom_tcp_ports.clone() + "|" + &s.custom_udp_ports) {
+        global.set_custom_tcp_ports(state.custom_tcp_ports.clone().into());
+        global.set_custom_udp_ports(state.custom_udp_ports.clone().into());
+    }
     global.set_ipset_mode(ipset_index(state.ipset_mode));
     global.set_ipset_list_updated(state.ipset_list_updated);
     if changed(&|s| s.user_lists.general.join("\n")) {
@@ -568,6 +572,9 @@ mod tests {
             game_filter: GameFilterMode::Off,
             game_tcp_ports: "1024-65535".into(),
             game_udp_ports: "1024-65535".into(),
+            minecraft: false,
+            custom_tcp_ports: String::new(),
+            custom_udp_ports: String::new(),
             ipset_mode: IpsetMode::Loaded,
             ipset_list_updated: false,
             current_version: Some("1.0".into()),

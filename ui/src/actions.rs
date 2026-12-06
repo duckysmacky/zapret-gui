@@ -123,6 +123,16 @@ pub fn wire(ui: &MainWindow, ctx: Ctx, quit: impl Fn() + 'static) {
         })
     });
     let c = ctx.clone();
+    commands.on_set_custom_ports(move |tcp, udp| {
+        c.send_then(
+            Command::SetCustomPorts {
+                tcp_ports: tcp.to_string(),
+                udp_ports: udp.to_string(),
+            },
+            |ui, _| message(ui, "Порты сохранены."),
+        )
+    });
+    let c = ctx.clone();
     commands.on_set_game_ports(move |tcp, udp| {
         c.send_then(
             Command::SetGameFilterPorts {

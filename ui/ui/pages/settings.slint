@@ -167,49 +167,6 @@ export component SettingsPage inherits ScrollView {
             }
         }
 
-        Card {
-            CardHeader {
-                icon: @image-url("../icons/gamepad-2.svg");
-                title: "Порты игрового режима";
-            }
-
-            VerticalLayout {
-                spacing: 8px;
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text {
-                        text: "TCP";
-                        vertical-alignment: center;
-                    }
-
-                    LineEdit {
-                        text <=> AppState.game-tcp-ports;
-                    }
-
-                    Text {
-                        text: "UDP";
-                        vertical-alignment: center;
-                    }
-
-                    LineEdit {
-                        text <=> AppState.game-udp-ports;
-                    }
-
-                    Button {
-                        text: "Применить";
-                        clicked => {
-                            Commands.set-game-ports(AppState.game-tcp-ports, AppState.game-udp-ports);
-                        }
-                    }
-                }
-
-                Text {
-                    text: "Например: 1024-65535 или 1024-1934,1936-65535";
-                    color: Theme.muted;
-                }
-            }
-        }
-
         if AppState.fakes-supported: Card {
             CardHeader {
                 icon: @image-url("../icons/zap.svg");

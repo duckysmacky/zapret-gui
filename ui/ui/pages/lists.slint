@@ -71,6 +71,93 @@ export component ListsPage inherits ScrollView {
 
         Card {
             CardHeader {
+                icon: @image-url("../icons/gamepad-2.svg");
+                title: "Порты игрового режима";
+            }
+
+            VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "TCP";
+                        vertical-alignment: center;
+                    }
+
+                    LineEdit {
+                        text <=> AppState.game-tcp-ports;
+                    }
+
+                    Text {
+                        text: "UDP";
+                        vertical-alignment: center;
+                    }
+
+                    LineEdit {
+                        text <=> AppState.game-udp-ports;
+                    }
+
+                    Button {
+                        text: "Применить";
+                        clicked => {
+                            Commands.set-game-ports(AppState.game-tcp-ports, AppState.game-udp-ports);
+                        }
+                    }
+                }
+
+                Text {
+                    text: "Например: 1024-65535 или 1024-1934,1936-65535";
+                    color: Theme.muted;
+                }
+            }
+        }
+
+        Card {
+            CardHeader {
+                icon: @image-url("../icons/plug.svg");
+                title: "Свои порты для обхода";
+                description: "Дополнительные порты, которые нужно пропускать через обход. Порт Minecraft включается на «Главной».";
+            }
+
+            VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "TCP";
+                        vertical-alignment: center;
+                    }
+
+                    LineEdit {
+                        text <=> AppState.custom-tcp-ports;
+                    }
+
+                    Text {
+                        text: "UDP";
+                        vertical-alignment: center;
+                    }
+
+                    LineEdit {
+                        text <=> AppState.custom-udp-ports;
+                    }
+
+                    Button {
+                        text: "Применить";
+                        clicked => {
+                            Commands.set-custom-ports(AppState.custom-tcp-ports, AppState.custom-udp-ports);
+                        }
+                    }
+                }
+
+                Text {
+                    text: "Например: 25565 или 27015-27030. Пустое поле - не использовать.";
+                    color: Theme.muted;
+                }
+            }
+        }
+
+        Card {
+            CardHeader {
                 icon: @image-url("../icons/settings.svg");
                 title: "Режим IPSet";
                 description: AppState.ipset-list-updated ? "Используется обновлённый список" : "Используется список из версии zapret";
