@@ -243,53 +243,37 @@ export component HomePage inherits ScrollView {
                 }
             }
 
-            // Game mode.
+            // Connection guard (watchdog).
             Card {
                 CardHeader {
-                    icon: @image-url("../icons/gamepad-2.svg");
-                    title: "Игровой режим";
-                    description: "Включайте для онлайн-игр. Порты настраиваются во вкладке «Списки».";
+                    icon: AppState.watchdog-state == 3 ? @image-url("../icons/shield-off.svg") : @image-url("../icons/shield-check.svg");
+                    title: "Сторож соединения";
+                    description: "Периодически проверяет, что Discord и YouTube открываются, и сообщает, если стратегия перестала работать.";
+                    accent: AppState.watchdog-state == 3 ? Theme.error : AppState.watchdog-state == 2 ? Theme.ok : Theme.accent;
                     VerticalLayout {
                         alignment: center;
-                        game-switch := Switch {
-                            checked: AppState.game-filter != 0;
+                        Switch {
+                            checked <=> AppState.watchdog-enabled;
                             toggled => {
-                                Commands.set-game-filter(self.checked ? root.last-game-mode : 0);
+                                Commands.set-setting("watchdog", self.checked ? 1 : 0);
                             }
                         }
                     }
                 }
 
-                game-mode := ComboBox {
-                    model: ["TCP и UDP", "Только TCP", "Только UDP"];
-                    current-index: root.last-game-mode - 1;
-                    enabled: AppState.game-filter != 0;
-                    selected => {
-                        Commands.set-game-filter(self.current-index + 1);
+                Switch {
+                    text: "Подбирать новую стратегию при сбое";
+                    checked <=> AppState.auto-rescan;
+                    enabled: AppState.watchdog-enabled;
+                    toggled => {
+                        Commands.set-setting("auto-rescan", self.checked ? 1 : 0);
                     }
                 }
-            }
 
-            // Minecraft: separate from game mode.
-            Card {
-                property <bool> minecraft-on: AppState.minecraft;
-                changed minecraft-on => {
-                    minecraft-switch.checked = self.minecraft-on;
-                }
-
-                CardHeader {
-                    icon: @image-url("../icons/box.svg");
-                    title: "Minecraft";
-                    description: "Обход блокировок для серверов Minecraft, если не работает подключение к серверам (для порта 25565). Работает отдельно от игрового режима.";
-                    VerticalLayout {
-                        alignment: center;
-                        minecraft-switch := Switch {
-                            checked: AppState.minecraft;
-                            toggled => {
-                                Commands.set-minecraft(self.checked);
-                            }
-                        }
-                    }
+                if AppState.watchdog-text != "": Text {
+                    text: AppState.watchdog-text;
+                    color: AppState.watchdog-state == 3 ? Theme.error : Theme.muted;
+                    wrap: word-wrap;
                 }
             }
 
@@ -338,37 +322,54 @@ export component HomePage inherits ScrollView {
                 }
             }
 
-            // Connection guard (watchdog).
+
+            // Game mode.
             Card {
                 CardHeader {
-                    icon: AppState.watchdog-state == 3 ? @image-url("../icons/shield-off.svg") : @image-url("../icons/shield-check.svg");
-                    title: "Сторож соединения";
-                    description: "Периодически проверяет, что Discord и YouTube открываются, и сообщает, если стратегия перестала работать.";
-                    accent: AppState.watchdog-state == 3 ? Theme.error : AppState.watchdog-state == 2 ? Theme.ok : Theme.accent;
+                    icon: @image-url("../icons/gamepad-2.svg");
+                    title: "Игровой режим";
+                    description: "Включайте для онлайн-игр. Порты настраиваются во вкладке «Списки».";
                     VerticalLayout {
                         alignment: center;
-                        Switch {
-                            checked <=> AppState.watchdog-enabled;
+                        game-switch := Switch {
+                            checked: AppState.game-filter != 0;
                             toggled => {
-                                Commands.set-setting("watchdog", self.checked ? 1 : 0);
+                                Commands.set-game-filter(self.checked ? root.last-game-mode : 0);
                             }
                         }
                     }
                 }
 
-                Switch {
-                    text: "Подбирать новую стратегию при сбое";
-                    checked <=> AppState.auto-rescan;
-                    enabled: AppState.watchdog-enabled;
-                    toggled => {
-                        Commands.set-setting("auto-rescan", self.checked ? 1 : 0);
+                game-mode := ComboBox {
+                    model: ["TCP и UDP", "Только TCP", "Только UDP"];
+                    current-index: root.last-game-mode - 1;
+                    enabled: AppState.game-filter != 0;
+                    selected => {
+                        Commands.set-game-filter(self.current-index + 1);
                     }
                 }
+            }
 
-                if AppState.watchdog-text != "": Text {
-                    text: AppState.watchdog-text;
-                    color: AppState.watchdog-state == 3 ? Theme.error : Theme.muted;
-                    wrap: word-wrap;
+            // Minecraft: separate from game mode.
+            Card {
+                property <bool> minecraft-on: AppState.minecraft;
+                changed minecraft-on => {
+                    minecraft-switch.checked = self.minecraft-on;
+                }
+
+                CardHeader {
+                    icon: @image-url("../icons/box.svg");
+                    title: "Minecraft";
+                    description: "Обход блокировок для Minecraft, если не работает подключение к серверам (порт 25565). Работает отдельно от игрового режима.";
+                    VerticalLayout {
+                        alignment: center;
+                        minecraft-switch := Switch {
+                            checked: AppState.minecraft;
+                            toggled => {
+                                Commands.set-minecraft(self.checked);
+                            }
+                        }
+                    }
                 }
             }
             

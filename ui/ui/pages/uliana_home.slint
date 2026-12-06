@@ -227,49 +227,34 @@ export component UlianaHomePage inherits Rectangle {
 
                 Card {
                     CardHeader {
-                        icon: @image-url("../icons/gamepad-2.svg");
-                        title: "Если играешь во что-то заблокированное";
-                        description: "Включи, если онлайн-игра не подключается.";
+                        icon: AppState.watchdog-state == 3 ? @image-url("../icons/shield-off.svg") : @image-url("../icons/shield-check.svg");
+                        title: "Автоматически следить, чтобы всё работало";
+                        description: "Программа будет сама проверять, открываются ли Discord и YouTube, и скажет, если перестали.";
+                        accent: AppState.watchdog-state == 3 ? Theme.error : AppState.watchdog-state == 2 ? Theme.ok : Theme.accent;
                         VerticalLayout {
                             alignment: center;
-                            game-switch := Switch {
-                                checked: AppState.game-filter != 0;
+                            Switch {
+                                checked <=> AppState.watchdog-enabled;
                                 toggled => {
-                                    Commands.set-game-filter(self.checked ? root.last-game-mode : 0);
+                                    Commands.set-setting("watchdog", self.checked ? 1 : 0);
                                 }
                             }
                         }
                     }
 
-                    game-mode := ComboBox {
-                        model: ["Всё сразу (TCP и UDP)", "Только TCP", "Только UDP"];
-                        current-index: root.last-game-mode - 1;
-                        enabled: AppState.game-filter != 0;
-                        selected => {
-                            Commands.set-game-filter(self.current-index + 1);
+                    Switch {
+                        text: "Подбирать новый способ, если перестанет работать";
+                        checked <=> AppState.auto-rescan;
+                        enabled: AppState.watchdog-enabled;
+                        toggled => {
+                            Commands.set-setting("auto-rescan", self.checked ? 1 : 0);
                         }
                     }
-                }
 
-                Card {
-                    property <bool> minecraft-on: AppState.minecraft;
-                    changed minecraft-on => {
-                        minecraft-switch.checked = self.minecraft-on;
-                    }
-
-                    CardHeader {
-                        icon: @image-url("../icons/box.svg");
-                        title: "Если не заходишь на сервер Minecraft";
-                        description: "Включи, если сервер Minecraft (порт 25565) не подключается. Работает отдельно от игрового режима.";
-                        VerticalLayout {
-                            alignment: center;
-                            minecraft-switch := Switch {
-                                checked: AppState.minecraft;
-                                toggled => {
-                                    Commands.set-minecraft(self.checked);
-                                }
-                            }
-                        }
+                    if AppState.watchdog-text != "": Text {
+                        text: AppState.watchdog-text;
+                        color: AppState.watchdog-state == 3 ? Theme.error : Theme.muted;
+                        wrap: word-wrap;
                     }
                 }
 
@@ -319,34 +304,49 @@ export component UlianaHomePage inherits Rectangle {
 
                 Card {
                     CardHeader {
-                        icon: AppState.watchdog-state == 3 ? @image-url("../icons/shield-off.svg") : @image-url("../icons/shield-check.svg");
-                        title: "Следить, чтобы всё работало";
-                        description: "Программа сама иногда проверяет, открываются ли Discord и YouTube, и скажет, если перестали.";
-                        accent: AppState.watchdog-state == 3 ? Theme.error : AppState.watchdog-state == 2 ? Theme.ok : Theme.accent;
+                        icon: @image-url("../icons/gamepad-2.svg");
+                        title: "Если играешь во что-то заблокированное";
+                        description: "Включи, если онлайн-игра не подключается.";
                         VerticalLayout {
                             alignment: center;
-                            Switch {
-                                checked <=> AppState.watchdog-enabled;
+                            game-switch := Switch {
+                                checked: AppState.game-filter != 0;
                                 toggled => {
-                                    Commands.set-setting("watchdog", self.checked ? 1 : 0);
+                                    Commands.set-game-filter(self.checked ? root.last-game-mode : 0);
                                 }
                             }
                         }
                     }
 
-                    Switch {
-                        text: "Если сломалось, сама подбери новый способ";
-                        checked <=> AppState.auto-rescan;
-                        enabled: AppState.watchdog-enabled;
-                        toggled => {
-                            Commands.set-setting("auto-rescan", self.checked ? 1 : 0);
+                    game-mode := ComboBox {
+                        model: ["Всё сразу (TCP и UDP)", "Только TCP", "Только UDP"];
+                        current-index: root.last-game-mode - 1;
+                        enabled: AppState.game-filter != 0;
+                        selected => {
+                            Commands.set-game-filter(self.current-index + 1);
                         }
                     }
+                }
 
-                    if AppState.watchdog-text != "": Text {
-                        text: AppState.watchdog-text;
-                        color: AppState.watchdog-state == 3 ? Theme.error : Theme.muted;
-                        wrap: word-wrap;
+                Card {
+                    property <bool> minecraft-on: AppState.minecraft;
+                    changed minecraft-on => {
+                        minecraft-switch.checked = self.minecraft-on;
+                    }
+
+                    CardHeader {
+                        icon: @image-url("../icons/box.svg");
+                        title: "Если не заходишь на сервер Minecraft";
+                        description: "Включи, если сервер Minecraft (порт 25565) не подключается. Работает отдельно от игрового режима.";
+                        VerticalLayout {
+                            alignment: center;
+                            minecraft-switch := Switch {
+                                checked: AppState.minecraft;
+                                toggled => {
+                                    Commands.set-minecraft(self.checked);
+                                }
+                            }
+                        }
                     }
                 }
 
