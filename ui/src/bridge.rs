@@ -407,6 +407,18 @@ pub fn edit_list(ui: &MainWindow, kind: UserListKind, edit: impl FnOnce(&VecMode
     }
 }
 
+/// Applies `change` to every row (or only the selected ones).
+pub fn update_rows(rows: &VecModel<ListRow>, only_selected: bool, change: impl Fn(&mut ListRow)) {
+    for index in 0..rows.row_count() {
+        if let Some(mut row) = rows.row_data(index)
+            && (!only_selected || row.selected)
+        {
+            change(&mut row);
+            rows.set_row_data(index, row);
+        }
+    }
+}
+
 fn list_model_from(entries: &[ListEntry]) -> ModelRc<ListRow> {
     ModelRc::new(VecModel::from(list_rows(entries)))
 }

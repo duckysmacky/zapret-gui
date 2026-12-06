@@ -133,6 +133,9 @@ export global Commands {
     // kind 0 general, 1 exclude, 2 ipset-exclude, 3 ipset-general
     callback list-add(int);
     callback list-remove(int, int);
+    callback list-select-all(int, bool);
+    callback list-set-selected-enabled(int, bool);
+    callback list-remove-selected(int);
     callback save-list(int);
     callback load-upstream-list(string, string);
     callback run-diagnostics();

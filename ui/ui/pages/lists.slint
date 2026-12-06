@@ -1,4 +1,4 @@
-import { Button, ComboBox, LineEdit, ListView, ScrollView, Switch, TextEdit, VerticalBox } from "std-widgets.slint";
+import { Button, CheckBox, ComboBox, LineEdit, ListView, ScrollView, Switch, TextEdit, VerticalBox } from "std-widgets.slint";
 import { AppState, Commands, ListRow } from "../globals.slint";
 import { Card, CardHeader, PageHeader, Theme } from "../components.slint";
 
@@ -9,6 +9,7 @@ component UserList inherits Card {
     in property <string> hint;
     in property <string> placeholder;
     in-out property <[ListRow]> entries;
+    property <bool> all-selected;
 
     CardHeader {
         icon: root.icon;
@@ -34,6 +35,7 @@ component UserList inherits Card {
                     icon: @image-url("../icons/check.svg");
                     colorize-icon: true;
                     clicked => {
+                        root.all-selected = false;
                         Commands.save-list(root.kind);
                     }
                 }
@@ -45,12 +47,61 @@ component UserList inherits Card {
         text: "Список пуст. Нажмите «Добавить».";
         color: Theme.muted;
     }
+    if root.entries.length > 0: HorizontalLayout {
+        spacing: 8px;
+        CheckBox {
+            text: "Выбрать все";
+            checked <=> root.all-selected;
+            toggled => {
+                Commands.list-select-all(root.kind, self.checked);
+            }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+        }
+
+        Text {
+            text: "Выбранные:";
+            vertical-alignment: center;
+            color: Theme.muted;
+        }
+
+        Button {
+            text: "Включить";
+            clicked => {
+                Commands.list-set-selected-enabled(root.kind, true);
+            }
+        }
+
+        Button {
+            text: "Выключить";
+            clicked => {
+                Commands.list-set-selected-enabled(root.kind, false);
+            }
+        }
+
+        Button {
+            text: "Удалить";
+            clicked => {
+                Commands.list-remove-selected(root.kind);
+                root.all-selected = false;
+            }
+        }
+    }
     if root.entries.length > 0: ListView {
         height: min(root.entries.length * 44px, 264px);
         for row[index] in root.entries: HorizontalLayout {
             spacing: 8px;
             padding-right: 12px;
             height: 44px;
+            CheckBox {
+                checked: row.selected;
+                toggled => {
+                    root.entries[index].selected = self.checked;
+                }
+            }
+
             Switch {
                 checked: row.enabled;
                 toggled => {

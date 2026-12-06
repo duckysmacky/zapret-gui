@@ -235,6 +235,31 @@ pub fn wire(ui: &MainWindow, ctx: Ctx, quit: impl Fn() + 'static) {
             });
         }
     });
+    let w = ctx.window.clone();
+    commands.on_list_select_all(move |kind, selected| {
+        if let Some(ui) = w.upgrade() {
+            bridge::edit_list(&ui, bridge::list_kind(kind), |rows| {
+                bridge::update_rows(rows, false, |row| row.selected = selected)
+            });
+        }
+    });
+    let w = ctx.window.clone();
+    commands.on_list_set_selected_enabled(move |kind, enabled| {
+        if let Some(ui) = w.upgrade() {
+            bridge::edit_list(&ui, bridge::list_kind(kind), |rows| {
+                bridge::update_rows(rows, true, |row| row.enabled = enabled)
+            });
+        }
+    });
+    let w = ctx.window.clone();
+    commands.on_list_remove_selected(move |kind| {
+        if let Some(ui) = w.upgrade() {
+            bridge::edit_list(&ui, bridge::list_kind(kind), |rows| {
+                let kept: Vec<ListRow> = rows.iter().filter(|row| !row.selected).collect();
+                rows.set_vec(kept);
+            });
+        }
+    });
     let c = ctx.clone();
     commands.on_save_list(move |kind| {
         let Some(ui) = c.window.upgrade() else {
