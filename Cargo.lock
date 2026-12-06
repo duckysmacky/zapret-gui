@@ -7071,7 +7071,7 @@ dependencies = [
 
 [[package]]
 name = "zapret-core"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "async-trait",
  "insta",
@@ -7092,7 +7092,7 @@ dependencies = [
 
 [[package]]
 name = "zapret-ui"
-version = "1.0.1"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "interprocess",

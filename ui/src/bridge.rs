@@ -649,7 +649,7 @@ mod tests {
 
     fn state() -> CoreState {
         CoreState {
-            app_version: "1.0.1".into(),
+            app_version: env!("CARGO_PKG_VERSION").into(),
             elevated: true,
             run_state: RunState::Stopped,
             active_strategy: Some("b".into()),
