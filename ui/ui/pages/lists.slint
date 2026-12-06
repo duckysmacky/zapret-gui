@@ -116,6 +116,15 @@ export component ListsPage inherits ScrollView {
         }
 
         UserList {
+            icon: @image-url("../icons/zap.svg");
+            title: "Свои IP и подсети для обхода";
+            hint: "Адреса, которые нужно пускать через обход. Не действует в режиме IPSet any (там обход и так для всех IP).";
+            kind: 3;
+            placeholder: "1.2.3.4 или 192.168.0.0/16";
+            entries: AppState.list-ipset-general;
+        }
+
+        UserList {
             icon: @image-url("../icons/shield-off.svg");
             title: "Исключённые IP и подсети";
             hint: "Эти адреса будут работать без обхода.";

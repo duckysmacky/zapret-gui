@@ -54,6 +54,8 @@ pub enum UserListKind {
     Exclude,
     /// `ipset-exclude-user.txt`: IPs/subnets to exclude.
     IpsetExclude,
+    /// IPs/subnets to bypass, merged into the runtime `ipset-all.txt` (upstream has no user file for it).
+    IpsetGeneral,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -155,6 +157,7 @@ pub struct UserLists {
     pub general: Vec<ListEntry>,
     pub exclude: Vec<ListEntry>,
     pub ipset_exclude: Vec<ListEntry>,
+    pub ipset_general: Vec<ListEntry>,
 }
 
 impl UserLists {
@@ -163,6 +166,7 @@ impl UserLists {
             UserListKind::General => &self.general,
             UserListKind::Exclude => &self.exclude,
             UserListKind::IpsetExclude => &self.ipset_exclude,
+            UserListKind::IpsetGeneral => &self.ipset_general,
         }
     }
 
@@ -171,6 +175,7 @@ impl UserLists {
             UserListKind::General => &mut self.general,
             UserListKind::Exclude => &mut self.exclude,
             UserListKind::IpsetExclude => &mut self.ipset_exclude,
+            UserListKind::IpsetGeneral => &mut self.ipset_general,
         }
     }
 }

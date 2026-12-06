@@ -362,6 +362,7 @@ pub fn list_kind(kind: i32) -> UserListKind {
     match kind {
         1 => UserListKind::Exclude,
         2 => UserListKind::IpsetExclude,
+        3 => UserListKind::IpsetGeneral,
         _ => UserListKind::General,
     }
 }
@@ -394,6 +395,7 @@ pub fn list_model(ui: &MainWindow, kind: UserListKind) -> ModelRc<ListRow> {
         UserListKind::General => global.get_list_general(),
         UserListKind::Exclude => global.get_list_exclude(),
         UserListKind::IpsetExclude => global.get_list_ipset_exclude(),
+        UserListKind::IpsetGeneral => global.get_list_ipset_general(),
     }
 }
 
@@ -506,6 +508,9 @@ pub fn apply(ui: &MainWindow, state: &CoreState) {
     }
     if changed(&|s| format!("{:?}", s.user_lists.ipset_exclude)) {
         global.set_list_ipset_exclude(list_model_from(&lists.ipset_exclude));
+    }
+    if changed(&|s| format!("{:?}", s.user_lists.ipset_general)) {
+        global.set_list_ipset_general(list_model_from(&lists.ipset_general));
     }
     if changed(&|s| s.upstream_list_files.join("|")) {
         global.set_upstream_lists(strings(state.upstream_list_files.clone()));

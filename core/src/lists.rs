@@ -10,13 +10,12 @@ use crate::api::{IpsetMode, ListEntry, UserListKind, UserLists};
 pub const DOMAIN_PLACEHOLDER: &str = "domain.example.abc";
 pub const IP_PLACEHOLDER: &str = "203.0.113.113/32";
 
-pub fn file_name(kind: UserListKind) -> &'static str {
-    match kind {
-        UserListKind::General => "list-general-user.txt",
-        UserListKind::Exclude => "list-exclude-user.txt",
-        UserListKind::IpsetExclude => "ipset-exclude-user.txt",
-    }
-}
+/// User lists that map to upstream's own user list files.
+const USER_LIST_FILES: [(UserListKind, &str); 3] = [
+    (UserListKind::General, "list-general-user.txt"),
+    (UserListKind::Exclude, "list-exclude-user.txt"),
+    (UserListKind::IpsetExclude, "ipset-exclude-user.txt"),
+];
 
 fn is_valid_domain(text: &str) -> bool {
     if text.len() > 253 || !text.contains('.') {
@@ -65,7 +64,7 @@ pub fn validate_entry(kind: UserListKind, entry: &str) -> Option<String> {
             let lower = entry.to_ascii_lowercase();
             is_valid_domain(&lower).then_some(lower)
         }
-        UserListKind::IpsetExclude => {
+        UserListKind::IpsetExclude | UserListKind::IpsetGeneral => {
             is_valid_ip_or_cidr(entry).then(|| entry.to_ascii_lowercase())
         }
     }
@@ -180,20 +179,29 @@ pub fn materialize(
             std::fs::copy(&path, runtime_dir.join(name))?;
         }
     }
-    for kind in [
-        UserListKind::General,
-        UserListKind::Exclude,
-        UserListKind::IpsetExclude,
-    ] {
+    for (kind, name) in USER_LIST_FILES {
         std::fs::write(
-            runtime_dir.join(file_name(kind)),
+            runtime_dir.join(name),
             user_list_content(kind, user_lists.get(kind)),
         )?;
     }
-    std::fs::write(
-        runtime_dir.join("ipset-all.txt"),
-        ipset_content(ipset_mode, bundle_lists, ipset_override)?,
-    )
+
+    let mut ipset = ipset_content(ipset_mode, bundle_lists, ipset_override)?;
+    // `any` is an empty file (all IPs): adding the user's IPs would narrow it.
+    if ipset_mode != IpsetMode::Any {
+        for entry in user_lists
+            .ipset_general
+            .iter()
+            .filter(|entry| entry.enabled)
+        {
+            if !ipset.is_empty() && !ipset.ends_with('\n') {
+                ipset.push('\n');
+            }
+            ipset.push_str(&entry.value);
+            ipset.push('\n');
+        }
+    }
+    std::fs::write(runtime_dir.join("ipset-all.txt"), ipset)
 }
 
 #[cfg(test)]
@@ -303,6 +311,13 @@ mod tests {
                 value: "off.com".into(),
                 enabled: false,
             }],
+            ipset_general: vec![
+                ListEntry::new("5.5.5.5"),
+                ListEntry {
+                    value: "6.6.6.6".into(),
+                    enabled: false,
+                },
+            ],
             ..Default::default()
         };
 
@@ -312,16 +327,16 @@ mod tests {
         assert_eq!(read("list-general-user.txt"), "example.com\n");
         assert_eq!(read("list-exclude-user.txt"), "domain.example.abc\n");
         assert_eq!(read("ipset-exclude-user.txt"), "203.0.113.113/32\n");
-        assert_eq!(read("ipset-all.txt"), "1.1.1.0/24\n");
+        assert_eq!(read("ipset-all.txt"), "1.1.1.0/24\n5.5.5.5\n");
         assert!(!runtime.join("ipset-all.txt.backup").exists());
 
         materialize(&bundle, &runtime, &user, IpsetMode::Any, None).unwrap();
         assert_eq!(read("ipset-all.txt"), "");
         materialize(&bundle, &runtime, &user, IpsetMode::None, None).unwrap();
-        assert_eq!(read("ipset-all.txt"), "203.0.113.113/32\n");
+        assert_eq!(read("ipset-all.txt"), "203.0.113.113/32\n5.5.5.5\n");
 
         let override_file = dir.path().join("ipset-service.txt");
-        std::fs::write(&override_file, "9.9.9.0/24\n").unwrap();
+        std::fs::write(&override_file, "9.9.9.0/24").unwrap();
         materialize(
             &bundle,
             &runtime,
@@ -330,6 +345,6 @@ mod tests {
             Some(&override_file),
         )
         .unwrap();
-        assert_eq!(read("ipset-all.txt"), "9.9.9.0/24\n");
+        assert_eq!(read("ipset-all.txt"), "9.9.9.0/24\n5.5.5.5\n");
     }
 }

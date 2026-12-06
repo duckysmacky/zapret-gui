@@ -155,9 +155,10 @@ pub fn build(engine: &Engine) -> String {
     let lists = &state.user_lists;
     let _ = writeln!(
         text,
-        "Свои списки (только количество): домены {}, исключения {}, IP-исключения {}",
+        "Свои списки (только количество): домены {}, исключения {}, IP {}, IP-исключения {}",
         lists.general.len(),
         lists.exclude.len(),
+        lists.ipset_general.len(),
         lists.ipset_exclude.len()
     );
     if let Some(fakes) = &state.fakes {
