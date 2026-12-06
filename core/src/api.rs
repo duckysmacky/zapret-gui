@@ -128,16 +128,37 @@ impl Default for Settings {
     }
 }
 
+/// One user list entry. Disabled entries are kept but not passed to winws.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ListEntry {
+    pub value: String,
+    #[serde(default = "enabled_by_default")]
+    pub enabled: bool,
+}
+
+fn enabled_by_default() -> bool {
+    true
+}
+
+impl ListEntry {
+    pub fn new(value: impl Into<String>) -> Self {
+        Self {
+            value: value.into(),
+            enabled: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UserLists {
-    pub general: Vec<String>,
-    pub exclude: Vec<String>,
-    pub ipset_exclude: Vec<String>,
+    pub general: Vec<ListEntry>,
+    pub exclude: Vec<ListEntry>,
+    pub ipset_exclude: Vec<ListEntry>,
 }
 
 impl UserLists {
-    pub fn get(&self, kind: UserListKind) -> &Vec<String> {
+    pub fn get(&self, kind: UserListKind) -> &Vec<ListEntry> {
         match kind {
             UserListKind::General => &self.general,
             UserListKind::Exclude => &self.exclude,
@@ -145,7 +166,7 @@ impl UserLists {
         }
     }
 
-    pub fn get_mut(&mut self, kind: UserListKind) -> &mut Vec<String> {
+    pub fn get_mut(&mut self, kind: UserListKind) -> &mut Vec<ListEntry> {
         match kind {
             UserListKind::General => &mut self.general,
             UserListKind::Exclude => &mut self.exclude,
@@ -421,7 +442,7 @@ pub enum Command {
     /// Replaces the whole list. Reply: `Rejected` with the entries that failed validation.
     UpdateUserList {
         list_kind: UserListKind,
-        entries: Vec<String>,
+        entries: Vec<ListEntry>,
     },
     /// Reply: `Text` with the contents of an upstream list of the current bundle.
     GetUpstreamList {

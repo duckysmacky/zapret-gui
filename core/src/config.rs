@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::api::{GameFilterMode, IpsetMode, Settings, StrategyResult, UserLists};
 
-pub const CONFIG_VERSION: u32 = 1;
+pub const CONFIG_VERSION: u32 = 2;
 pub const DEFAULT_GAME_PORTS: &str = "1024-65535";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -84,26 +84,26 @@ impl Config {
                 return Self::default();
             }
         };
-        match serde_json::from_str::<Config>(&text) {
-            Ok(config) => config.migrate(),
+        let parsed = serde_json::from_str::<serde_json::Value>(&text)
+            .map(migrate)
+            .and_then(serde_json::from_value::<Config>);
+        match parsed {
+            Ok(mut config) => {
+                if config.config_version > CONFIG_VERSION {
+                    tracing::warn!(
+                        "config version {} is newer than supported {CONFIG_VERSION}",
+                        config.config_version
+                    );
+                }
+                config.config_version = CONFIG_VERSION;
+                config
+            }
             Err(error) => {
                 tracing::warn!("corrupt config {}: {error}; using defaults", path.display());
                 let _ = std::fs::rename(path, path.with_extension("json.corrupt"));
                 Self::default()
             }
         }
-    }
-
-    fn migrate(mut self) -> Self {
-        // No older format exists yet; future migrations go here, keyed on config_version.
-        if self.config_version > CONFIG_VERSION {
-            tracing::warn!(
-                "config version {} is newer than supported {CONFIG_VERSION}",
-                self.config_version
-            );
-        }
-        self.config_version = CONFIG_VERSION;
-        self
     }
 
     /// Atomic save (write temp + rename).
@@ -118,9 +118,37 @@ impl Config {
     }
 }
 
+/// Upgrades an older config JSON to the current shape, keyed on `config_version`.
+fn migrate(mut json: serde_json::Value) -> serde_json::Value {
+    let version = json
+        .get("config_version")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or(1);
+    if version < 2 {
+        // v1 stored user lists as plain strings; v2 entries are `{ value, enabled }`.
+        if let Some(lists) = json
+            .get_mut("user_lists")
+            .and_then(serde_json::Value::as_object_mut)
+        {
+            for entries in lists
+                .values_mut()
+                .filter_map(serde_json::Value::as_array_mut)
+            {
+                for entry in entries.iter_mut() {
+                    if let Some(value) = entry.as_str() {
+                        *entry = serde_json::json!({ "value": value, "enabled": true });
+                    }
+                }
+            }
+        }
+    }
+    json
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::api::ListEntry;
 
     #[test]
     fn round_trip_and_defaults() {
@@ -132,7 +160,10 @@ mod tests {
             active_strategy: Some("general (ALT)".into()),
             ..Default::default()
         };
-        config.user_lists.general.push("example.com".into());
+        config
+            .user_lists
+            .general
+            .push(ListEntry::new("example.com"));
         config.save(&path).unwrap();
         assert_eq!(Config::load(&path), config);
     }
@@ -147,6 +178,19 @@ mod tests {
         assert_eq!(config.game_tcp_ports, DEFAULT_GAME_PORTS);
         assert!(!config.minecraft);
         assert!(config.custom_tcp_ports.is_empty());
+
+        std::fs::write(
+            &path,
+            r#"{"config_version":1,"user_lists":{"general":["a.com"],"ipset_exclude":["1.2.3.4"]}}"#,
+        )
+        .unwrap();
+        let config = Config::load(&path);
+        assert_eq!(config.config_version, CONFIG_VERSION);
+        assert_eq!(config.user_lists.general, vec![ListEntry::new("a.com")]);
+        assert_eq!(
+            config.user_lists.ipset_exclude,
+            vec![ListEntry::new("1.2.3.4")]
+        );
 
         std::fs::write(&path, "{not json").unwrap();
         assert_eq!(Config::load(&path), Config::default());

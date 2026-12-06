@@ -137,7 +137,7 @@ async fn enable_scan_and_settings() {
     let reply = engine
         .handle(Command::UpdateUserList {
             list_kind: UserListKind::General,
-            entries: vec!["example.com".into(), "bad entry".into()],
+            entries: vec![ListEntry::new("example.com"), ListEntry::new("bad entry")],
         })
         .await
         .unwrap();
@@ -145,7 +145,10 @@ async fn enable_scan_and_settings() {
     engine.handle(Command::ToggleGameFilter).await.unwrap();
     let state = engine.snapshot();
     assert_eq!(state.game_filter, GameFilterMode::All);
-    assert_eq!(state.user_lists.general, vec!["example.com"]);
+    assert_eq!(
+        state.user_lists.general,
+        vec![ListEntry::new("example.com")]
+    );
     assert_eq!(state.run_state, RunState::Running);
     let lists = engine.snapshot();
     assert!(

@@ -2,15 +2,14 @@
 
 use std::sync::Arc;
 
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 use zapret_core::upstream::youtube_ws;
 use zapret_core::{
     Command, CoreClient, FakeSlot, Paths, Reply, ScanMode, Settings, Sound, TestMode, Theme,
-    UserListKind,
 };
 
 use crate::bridge::{self, FIXES};
-use crate::{AppState, Commands, Dialog, MainWindow};
+use crate::{AppState, Commands, Dialog, ListRow, MainWindow};
 
 const MAX_LIST_VIEW_LINES: usize = 5000;
 
@@ -213,14 +212,36 @@ pub fn wire(ui: &MainWindow, ctx: Ctx, quit: impl Fn() + 'static) {
             version_tag: tag.to_string(),
         })
     });
+    let w = ctx.window.clone();
+    commands.on_list_add(move |kind| {
+        if let Some(ui) = w.upgrade() {
+            bridge::edit_list(&ui, bridge::list_kind(kind), |rows| {
+                rows.push(ListRow {
+                    enabled: true,
+                    ..Default::default()
+                })
+            });
+        }
+    });
+    let w = ctx.window.clone();
+    commands.on_list_remove(move |kind, index| {
+        if let Some(ui) = w.upgrade() {
+            bridge::edit_list(&ui, bridge::list_kind(kind), |rows| {
+                if let Ok(index) = usize::try_from(index)
+                    && index < rows.row_count()
+                {
+                    rows.remove(index);
+                }
+            });
+        }
+    });
     let c = ctx.clone();
-    commands.on_save_list(move |kind, text| {
-        let list_kind = match kind {
-            1 => UserListKind::Exclude,
-            2 => UserListKind::IpsetExclude,
-            _ => UserListKind::General,
+    commands.on_save_list(move |kind| {
+        let Some(ui) = c.window.upgrade() else {
+            return;
         };
-        let entries = text.lines().map(str::to_string).collect();
+        let list_kind = bridge::list_kind(kind);
+        let entries = bridge::list_entries(bridge::list_model(&ui, list_kind).iter());
         c.send_then(
             Command::UpdateUserList { list_kind, entries },
             |ui, reply| match reply {

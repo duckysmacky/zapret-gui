@@ -20,6 +20,12 @@ export struct CheckRow {
     fix-confirm: string,
 }
 
+export struct ListRow {
+    value: string,
+    enabled: bool,
+    selected: bool,
+}
+
 export global AppState {
     in property <string> app-version;
     // ULIANA_MODE=1: pink theme + Uliana home page (D32).
@@ -56,9 +62,10 @@ export global AppState {
     // 0 none, 1 loaded, 2 any
     in-out property <int> ipset-mode: 1;
     in property <bool> ipset-list-updated;
-    in-out property <string> list-general;
-    in-out property <string> list-exclude;
-    in-out property <string> list-ipset-exclude;
+    // Drafts of the user lists, edited in place until saved.
+    in property <[ListRow]> list-general;
+    in property <[ListRow]> list-exclude;
+    in property <[ListRow]> list-ipset-exclude;
     in property <[string]> upstream-lists;
     in-out property <string> upstream-list-text;
     in property <[string]> version-labels;
@@ -123,7 +130,9 @@ export global Commands {
     callback select-version(string);
     callback delete-version(string);
     // kind 0 general, 1 exclude, 2 ipset-exclude
-    callback save-list(int, string);
+    callback list-add(int);
+    callback list-remove(int, int);
+    callback save-list(int);
     callback load-upstream-list(string, string);
     callback run-diagnostics();
     callback apply-fix(int);

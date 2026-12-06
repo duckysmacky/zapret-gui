@@ -2,15 +2,15 @@
 
 use std::cell::RefCell;
 
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use zapret_core::report::result_lines;
 use zapret_core::upstream::youtube_ws;
 use zapret_core::{
-    AppState as CoreState, CheckStatus, FixKind, GameFilterMode, IpsetMode, JobKind, RunState,
-    ScanSummary, TestMode, Theme, YoutubeWsState,
+    AppState as CoreState, CheckStatus, FixKind, GameFilterMode, IpsetMode, JobKind, ListEntry,
+    RunState, ScanSummary, TestMode, Theme, UserListKind, YoutubeWsState,
 };
 
-use crate::{AppState, CheckRow, MainWindow, StrategyRow};
+use crate::{AppState, CheckRow, ListRow, MainWindow, StrategyRow};
 
 const LOG_LINES: usize = 400;
 
@@ -357,6 +357,58 @@ fn youtube_ws_index(youtube_ws: &YoutubeWsState) -> i32 {
         .map_or(0, |index| index as i32)
 }
 
+/// Kind index used by the Lists page callbacks.
+pub fn list_kind(kind: i32) -> UserListKind {
+    match kind {
+        1 => UserListKind::Exclude,
+        2 => UserListKind::IpsetExclude,
+        _ => UserListKind::General,
+    }
+}
+
+pub fn list_rows(entries: &[ListEntry]) -> Vec<ListRow> {
+    entries
+        .iter()
+        .map(|entry| ListRow {
+            value: entry.value.clone().into(),
+            enabled: entry.enabled,
+            selected: false,
+        })
+        .collect()
+}
+
+/// Blank rows (added but never filled in) are dropped.
+pub fn list_entries(rows: impl Iterator<Item = ListRow>) -> Vec<ListEntry> {
+    rows.filter(|row| !row.value.trim().is_empty())
+        .map(|row| ListEntry {
+            value: row.value.to_string(),
+            enabled: row.enabled,
+        })
+        .collect()
+}
+
+/// The draft model of a user list, as shown on the Lists page.
+pub fn list_model(ui: &MainWindow, kind: UserListKind) -> ModelRc<ListRow> {
+    let global = ui.global::<AppState>();
+    match kind {
+        UserListKind::General => global.get_list_general(),
+        UserListKind::Exclude => global.get_list_exclude(),
+        UserListKind::IpsetExclude => global.get_list_ipset_exclude(),
+    }
+}
+
+/// Runs `edit` on the list's draft rows.
+pub fn edit_list(ui: &MainWindow, kind: UserListKind, edit: impl FnOnce(&VecModel<ListRow>)) {
+    let model = list_model(ui, kind);
+    if let Some(rows) = model.as_any().downcast_ref::<VecModel<ListRow>>() {
+        edit(rows);
+    }
+}
+
+fn list_model_from(entries: &[ListEntry]) -> ModelRc<ListRow> {
+    ModelRc::new(VecModel::from(list_rows(entries)))
+}
+
 fn strings(values: Vec<String>) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(
         values
@@ -445,14 +497,15 @@ pub fn apply(ui: &MainWindow, state: &CoreState) {
     }
     global.set_ipset_mode(ipset_index(state.ipset_mode));
     global.set_ipset_list_updated(state.ipset_list_updated);
-    if changed(&|s| s.user_lists.general.join("\n")) {
-        global.set_list_general(state.user_lists.general.join("\n").into());
+    let lists = &state.user_lists;
+    if changed(&|s| format!("{:?}", s.user_lists.general)) {
+        global.set_list_general(list_model_from(&lists.general));
     }
-    if changed(&|s| s.user_lists.exclude.join("\n")) {
-        global.set_list_exclude(state.user_lists.exclude.join("\n").into());
+    if changed(&|s| format!("{:?}", s.user_lists.exclude)) {
+        global.set_list_exclude(list_model_from(&lists.exclude));
     }
-    if changed(&|s| s.user_lists.ipset_exclude.join("\n")) {
-        global.set_list_ipset_exclude(state.user_lists.ipset_exclude.join("\n").into());
+    if changed(&|s| format!("{:?}", s.user_lists.ipset_exclude)) {
+        global.set_list_ipset_exclude(list_model_from(&lists.ipset_exclude));
     }
     if changed(&|s| s.upstream_list_files.join("|")) {
         global.set_upstream_lists(strings(state.upstream_list_files.clone()));
@@ -643,6 +696,25 @@ mod tests {
             first_run: false,
             uliana_mode: false,
         }
+    }
+
+    #[test]
+    fn list_rows_round_trip() {
+        let entries = vec![
+            ListEntry::new("a.com"),
+            ListEntry {
+                value: "b.com".into(),
+                enabled: false,
+            },
+        ];
+        let mut rows = list_rows(&entries);
+        assert!(rows.iter().all(|row| !row.selected));
+        rows.push(ListRow {
+            value: "  ".into(),
+            enabled: true,
+            selected: false,
+        });
+        assert_eq!(list_entries(rows.into_iter()), entries);
     }
 
     #[test]

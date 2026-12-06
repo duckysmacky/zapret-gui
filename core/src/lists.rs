@@ -4,7 +4,7 @@ use std::io;
 use std::net::IpAddr;
 use std::path::Path;
 
-use crate::api::{IpsetMode, UserListKind, UserLists};
+use crate::api::{IpsetMode, ListEntry, UserListKind, UserLists};
 
 /// Upstream's placeholders: user list files must never be empty.
 pub const DOMAIN_PLACEHOLDER: &str = "domain.example.abc";
@@ -71,17 +71,25 @@ pub fn validate_entry(kind: UserListKind, entry: &str) -> Option<String> {
     }
 }
 
-/// Validates, dedupes (keeping order) and drops blank / `#` comment lines. Returns (accepted, rejected).
-pub fn validate_entries(kind: UserListKind, entries: &[String]) -> (Vec<String>, Vec<String>) {
-    let mut accepted: Vec<String> = Vec::new();
+/// Validates, dedupes by value (keeping order and the first `enabled`) and drops blank / `#` comment entries.
+/// Returns (accepted, rejected values).
+pub fn validate_entries(
+    kind: UserListKind,
+    entries: &[ListEntry],
+) -> (Vec<ListEntry>, Vec<String>) {
+    let mut accepted: Vec<ListEntry> = Vec::new();
     let mut rejected = Vec::new();
-    for raw in entries.iter().flat_map(|entry| entry.split(['\n', '\r'])) {
-        let trimmed = raw.trim();
+    for entry in entries {
+        let trimmed = entry.value.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
         }
         match validate_entry(kind, trimmed) {
-            Some(entry) if !accepted.contains(&entry) => accepted.push(entry),
+            Some(value) if accepted.iter().all(|existing| existing.value != value) => accepted
+                .push(ListEntry {
+                    value,
+                    enabled: entry.enabled,
+                }),
             Some(_) => {}
             None => rejected.push(trimmed.to_string()),
         }
@@ -133,15 +141,20 @@ pub fn ipset_content(
     }
 }
 
-fn user_list_content(kind: UserListKind, entries: &[String]) -> String {
-    if entries.is_empty() {
+fn user_list_content(kind: UserListKind, entries: &[ListEntry]) -> String {
+    let enabled: Vec<&str> = entries
+        .iter()
+        .filter(|entry| entry.enabled)
+        .map(|entry| entry.value.as_str())
+        .collect();
+    if enabled.is_empty() {
         let placeholder = match kind {
             UserListKind::IpsetExclude => IP_PLACEHOLDER,
             _ => DOMAIN_PLACEHOLDER,
         };
         return format!("{placeholder}\n");
     }
-    let mut content = entries.join("\n");
+    let mut content = enabled.join("\n");
     content.push('\n');
     content
 }
@@ -189,10 +202,10 @@ mod tests {
 
     #[test]
     fn domain_validation() {
-        let entries: Vec<String> = [
+        let mut entries: Vec<ListEntry> = [
             " Example.COM ",
             "example.com",
-            "sub.example.co.uk\nother.org",
+            "sub.example.co.uk",
             "# comment",
             "",
             "bad domain.com",
@@ -201,14 +214,22 @@ mod tests {
             "-bad.com",
             "a\u{7}.com",
             "пример.рф",
+            "two.com\nlines.com",
         ]
         .iter()
-        .map(|entry| entry.to_string())
+        .map(|value| ListEntry::new(*value))
         .collect();
+        entries[2].enabled = false;
         let (accepted, rejected) = validate_entries(UserListKind::General, &entries);
         assert_eq!(
             accepted,
-            vec!["example.com", "sub.example.co.uk", "other.org"]
+            vec![
+                ListEntry::new("example.com"),
+                ListEntry {
+                    value: "sub.example.co.uk".into(),
+                    enabled: false
+                },
+            ]
         );
         assert_eq!(
             rejected,
@@ -218,7 +239,8 @@ mod tests {
                 "no-dot",
                 "-bad.com",
                 "a\u{7}.com",
-                "пример.рф"
+                "пример.рф",
+                "two.com\nlines.com",
             ]
         );
     }
@@ -270,7 +292,17 @@ mod tests {
         std::fs::write(bundle.join("ipset-all.txt.backup"), "1.1.1.0/24\n").unwrap();
         let runtime = dir.path().join("runtime");
         let user = UserLists {
-            general: vec!["example.com".into()],
+            general: vec![
+                ListEntry::new("example.com"),
+                ListEntry {
+                    value: "off.com".into(),
+                    enabled: false,
+                },
+            ],
+            exclude: vec![ListEntry {
+                value: "off.com".into(),
+                enabled: false,
+            }],
             ..Default::default()
         };
 

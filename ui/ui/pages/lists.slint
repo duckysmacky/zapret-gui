@@ -1,5 +1,5 @@
-import { Button, ComboBox, LineEdit, ScrollView, TextEdit, VerticalBox } from "std-widgets.slint";
-import { AppState, Commands } from "../globals.slint";
+import { Button, ComboBox, LineEdit, ListView, ScrollView, Switch, TextEdit, VerticalBox } from "std-widgets.slint";
+import { AppState, Commands, ListRow } from "../globals.slint";
 import { Card, CardHeader, PageHeader, Theme } from "../components.slint";
 
 component UserList inherits Card {
@@ -7,29 +7,81 @@ component UserList inherits Card {
     in property <string> title;
     in property <int> kind;
     in property <string> hint;
-    in-out property <string> entries;
+    in property <string> placeholder;
+    in-out property <[ListRow]> entries;
 
     CardHeader {
         icon: root.icon;
         title: root.title;
         description: root.hint;
-        VerticalLayout {
-            alignment: center;
-            Button {
-                text: "Сохранить";
-                icon: @image-url("../icons/check.svg");
-                colorize-icon: true;
-                clicked => {
-                    Commands.save-list(root.kind, root.entries);
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: "Добавить";
+                    clicked => {
+                        Commands.list-add(root.kind);
+                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: "Сохранить";
+                    icon: @image-url("../icons/check.svg");
+                    colorize-icon: true;
+                    clicked => {
+                        Commands.save-list(root.kind);
+                    }
                 }
             }
         }
     }
 
-    TextEdit {
-        text <=> root.entries;
-        min-height: 90px;
-        wrap: no-wrap;
+    if root.entries.length == 0: Text {
+        text: "Список пуст. Нажмите «Добавить».";
+        color: Theme.muted;
+    }
+    if root.entries.length > 0: ListView {
+        height: min(root.entries.length * 44px, 264px);
+        for row[index] in root.entries: HorizontalLayout {
+            spacing: 8px;
+            padding-right: 12px;
+            height: 44px;
+            Switch {
+                checked: row.enabled;
+                toggled => {
+                    root.entries[index].enabled = self.checked;
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                LineEdit {
+                    text: row.value;
+                    placeholder-text: root.placeholder;
+                    enabled: row.enabled;
+                    edited(text) => {
+                        root.entries[index].value = text;
+                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    icon: @image-url("../icons/x.svg");
+                    colorize-icon: true;
+                    clicked => {
+                        Commands.list-remove(root.kind, index);
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -43,14 +95,15 @@ export component ListsPage inherits ScrollView {
         PageHeader {
             icon: @image-url("../icons/list.svg");
             title: "Списки";
-            subtitle: "По одной записи на строку. Можно вставить сразу много строк. Изменения применяются сразу (обход перезапустится).";
+            subtitle: "Выключенные записи сохраняются, но не используются. После изменений нажмите «Сохранить» (обход перезапустится).";
         }
 
         UserList {
             icon: @image-url("../icons/zap.svg");
             title: "Свои домены для обхода";
-            hint: "Например: example.com";
-            entries <=> AppState.list-general;
+            hint: "Сайты, которые нужно открывать через обход.";
+            placeholder: "example.com";
+            entries: AppState.list-general;
         }
 
         UserList {
@@ -58,15 +111,17 @@ export component ListsPage inherits ScrollView {
             title: "Исключённые домены";
             hint: "Эти сайты будут открываться без обхода.";
             kind: 1;
-            entries <=> AppState.list-exclude;
+            placeholder: "example.com";
+            entries: AppState.list-exclude;
         }
 
         UserList {
             icon: @image-url("../icons/shield-off.svg");
             title: "Исключённые IP и подсети";
-            hint: "Например: 192.168.0.0/16 или 1.2.3.4";
+            hint: "Эти адреса будут работать без обхода.";
             kind: 2;
-            entries <=> AppState.list-ipset-exclude;
+            placeholder: "1.2.3.4 или 192.168.0.0/16";
+            entries: AppState.list-ipset-exclude;
         }
 
         Card {
