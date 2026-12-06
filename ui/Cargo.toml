@@ -11,6 +11,7 @@ path = "src/main.rs"
 anyhow = "1.0.104"
 interprocess = "2.4.8"
 notify-rust = "4.19.0"
+rfd = { version = "0.18.0", default-features = false, features = ["xdg-portal"] }
 slint = "1.19.0"
 tokio = { version = "1.54.1", features = ["rt"] }
 tracing = "0.1.44"

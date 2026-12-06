@@ -12,6 +12,7 @@ use crate::bridge::{self, FIXES};
 use crate::{AppState, Commands, Dialog, ListRow, MainWindow};
 
 const MAX_LIST_VIEW_LINES: usize = 5000;
+const MAX_IMPORT_BYTES: u64 = 10 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct Ctx {
@@ -259,6 +260,56 @@ pub fn wire(ui: &MainWindow, ctx: Ctx, quit: impl Fn() + 'static) {
                 rows.set_vec(kept);
             });
         }
+    });
+    let c = ctx.clone();
+    commands.on_import_list(move |kind| {
+        let window = c.window.clone();
+        c.runtime.spawn_blocking(move || {
+            let Some(path) = rfd::FileDialog::new()
+                .add_filter("Текстовый файл", &["txt"])
+                .pick_file()
+            else {
+                return;
+            };
+            let text = match std::fs::metadata(&path) {
+                Ok(meta) if meta.len() > MAX_IMPORT_BYTES => {
+                    Err("Файл слишком большой (больше 10 МБ).".to_string())
+                }
+                _ => std::fs::read(&path)
+                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                    .map_err(|error| format!("Не удалось прочитать файл: {error}")),
+            };
+            let _ = window.upgrade_in_event_loop(move |ui| {
+                let text = match text {
+                    Ok(text) => text,
+                    Err(error) => return message(&ui, error),
+                };
+                let mut added = 0;
+                bridge::edit_list(&ui, bridge::list_kind(kind), |rows| {
+                    let existing: Vec<String> =
+                        rows.iter().map(|row| row.value.to_string()).collect();
+                    let lines = bridge::import_lines(&text, &existing);
+                    added = lines.len();
+                    for value in lines {
+                        rows.push(ListRow {
+                            value: value.into(),
+                            enabled: true,
+                            selected: false,
+                        });
+                    }
+                });
+                if added == 0 {
+                    message(&ui, "В файле нет новых записей.");
+                } else {
+                    message(
+                        &ui,
+                        format!(
+                            "Добавлено записей: {added}. Нажмите «Сохранить», чтобы применить."
+                        ),
+                    );
+                }
+            });
+        });
     });
     let c = ctx.clone();
     commands.on_save_list(move |kind| {

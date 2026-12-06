@@ -136,6 +136,8 @@ export global Commands {
     callback list-select-all(int, bool);
     callback list-set-selected-enabled(int, bool);
     callback list-remove-selected(int);
+    // pick a text file and append its lines to the list's draft
+    callback import-list(int);
     callback save-list(int);
     callback load-upstream-list(string, string);
     callback run-diagnostics();

@@ -419,6 +419,20 @@ pub fn update_rows(rows: &VecModel<ListRow>, only_selected: bool, change: impl F
     }
 }
 
+/// New entries from an imported text file: one per line, blank / `#` lines and values already present skipped.
+pub fn import_lines(text: &str, existing: &[String]) -> Vec<String> {
+    let mut added: Vec<String> = Vec::new();
+    for line in text.lines().map(str::trim) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        if !existing.iter().any(|value| value == line) && !added.iter().any(|value| value == line) {
+            added.push(line.to_string());
+        }
+    }
+    added
+}
+
 fn list_model_from(entries: &[ListEntry]) -> ModelRc<ListRow> {
     ModelRc::new(VecModel::from(list_rows(entries)))
 }
@@ -732,6 +746,15 @@ mod tests {
             selected: false,
         });
         assert_eq!(list_entries(rows.into_iter()), entries);
+    }
+
+    #[test]
+    fn imports_new_lines_only() {
+        let text = "a.com\r\n\n# comment\n  b.com  \na.com\nc.com\nb.com\n";
+        assert_eq!(
+            import_lines(text, &["c.com".to_string()]),
+            vec!["a.com", "b.com"]
+        );
     }
 
     #[test]

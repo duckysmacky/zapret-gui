@@ -31,6 +31,18 @@ component UserList inherits Card {
             VerticalLayout {
                 alignment: center;
                 Button {
+                    text: "Импорт";
+                    icon: @image-url("../icons/download.svg");
+                    colorize-icon: true;
+                    clicked => {
+                        Commands.import-list(root.kind);
+                    }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                Button {
                     text: "Сохранить";
                     icon: @image-url("../icons/check.svg");
                     colorize-icon: true;
@@ -44,7 +56,8 @@ component UserList inherits Card {
     }
 
     if root.entries.length == 0: Text {
-        text: "Список пуст. Нажмите «Добавить».";
+        text: "Список пуст. Нажмите «Добавить» или «Импорт» (текстовый файл, по одной записи на строку).";
+        wrap: word-wrap;
         color: Theme.muted;
     }
     if root.entries.length > 0: HorizontalLayout {
