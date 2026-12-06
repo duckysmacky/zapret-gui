@@ -438,6 +438,7 @@ pub fn apply(ui: &MainWindow, state: &CoreState) {
         global.set_game_tcp_ports(state.game_tcp_ports.clone().into());
         global.set_game_udp_ports(state.game_udp_ports.clone().into());
     }
+    global.set_minecraft(state.minecraft);
     if changed(&|s| s.custom_tcp_ports.clone() + "|" + &s.custom_udp_ports) {
         global.set_custom_tcp_ports(state.custom_tcp_ports.clone().into());
         global.set_custom_udp_ports(state.custom_udp_ports.clone().into());

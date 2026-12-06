@@ -123,6 +123,8 @@ pub fn wire(ui: &MainWindow, ctx: Ctx, quit: impl Fn() + 'static) {
         })
     });
     let c = ctx.clone();
+    commands.on_set_minecraft(move |enabled| c.send(Command::SetMinecraft { enabled }));
+    let c = ctx.clone();
     commands.on_set_custom_ports(move |tcp, udp| {
         c.send_then(
             Command::SetCustomPorts {

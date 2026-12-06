@@ -270,6 +270,29 @@ export component HomePage inherits ScrollView {
                 }
             }
 
+            // Minecraft: separate from game mode.
+            Card {
+                property <bool> minecraft-on: AppState.minecraft;
+                changed minecraft-on => {
+                    minecraft-switch.checked = self.minecraft-on;
+                }
+
+                CardHeader {
+                    icon: @image-url("../icons/box.svg");
+                    title: "Minecraft";
+                    description: "Обход блокировок для серверов Minecraft, если не работает подключение к серверам (для порта 25565). Работает отдельно от игрового режима.";
+                    VerticalLayout {
+                        alignment: center;
+                        minecraft-switch := Switch {
+                            checked: AppState.minecraft;
+                            toggled => {
+                                Commands.set-minecraft(self.checked);
+                            }
+                        }
+                    }
+                }
+            }
+
             // YouTube WS (zapret 2.x only).
             if AppState.youtube-ws-supported: Card {
                 property <bool> ws-enabled: AppState.youtube-ws-enabled;

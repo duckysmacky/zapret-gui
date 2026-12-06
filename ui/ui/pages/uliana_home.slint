@@ -229,7 +229,7 @@ export component UlianaHomePage inherits Rectangle {
                     CardHeader {
                         icon: @image-url("../icons/gamepad-2.svg");
                         title: "Если играешь во что-то заблокированное";
-                        description: "Включи, если онлайн-игра не подключается. Не играешь - оставь выключенным.";
+                        description: "Включи, если онлайн-игра не подключается.";
                         VerticalLayout {
                             alignment: center;
                             game-switch := Switch {
@@ -247,6 +247,28 @@ export component UlianaHomePage inherits Rectangle {
                         enabled: AppState.game-filter != 0;
                         selected => {
                             Commands.set-game-filter(self.current-index + 1);
+                        }
+                    }
+                }
+
+                Card {
+                    property <bool> minecraft-on: AppState.minecraft;
+                    changed minecraft-on => {
+                        minecraft-switch.checked = self.minecraft-on;
+                    }
+
+                    CardHeader {
+                        icon: @image-url("../icons/box.svg");
+                        title: "Если не заходишь на сервер Minecraft";
+                        description: "Включи, если сервер Minecraft (порт 25565) не подключается. Работает отдельно от игрового режима.";
+                        VerticalLayout {
+                            alignment: center;
+                            minecraft-switch := Switch {
+                                checked: AppState.minecraft;
+                                toggled => {
+                                    Commands.set-minecraft(self.checked);
+                                }
+                            }
                         }
                     }
                 }
