@@ -333,6 +333,9 @@ pub struct AppState {
     pub game_filter: GameFilterMode,
     pub game_tcp_ports: String,
     pub game_udp_ports: String,
+    pub minecraft: bool,
+    pub custom_tcp_ports: String,
+    pub custom_udp_ports: String,
     pub ipset_mode: IpsetMode,
     pub ipset_list_updated: bool,
     pub current_version: Option<String>,
@@ -380,6 +383,14 @@ pub enum Command {
     /// Tray toggle: on restores the last non-off mode (default TCP+UDP), off sets off.
     ToggleGameFilter,
     SetGameFilterPorts {
+        tcp_ports: String,
+        udp_ports: String,
+    },
+    SetMinecraft {
+        enabled: bool,
+    },
+    /// Extra ports to bypass on top of the strategy. An empty string means none.
+    SetCustomPorts {
         tcp_ports: String,
         udp_ports: String,
     },

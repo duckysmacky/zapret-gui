@@ -25,6 +25,11 @@ pub struct Config {
     pub last_game_filter: GameFilterMode,
     pub game_tcp_ports: String,
     pub game_udp_ports: String,
+    /// Adds Minecraft's port (TCP 25565) on top of the strategy, independent of the game filter.
+    pub minecraft: bool,
+    /// Extra ports to bypass, in `validate_port_ranges` form; empty = none.
+    pub custom_tcp_ports: String,
+    pub custom_udp_ports: String,
     pub ipset_mode: IpsetMode,
     /// Chosen fake per slot (file name without `.bin`); `None` = the bundle's own `ACTIVE_*` file.
     pub fake_discord_udp: Option<String>,
@@ -49,6 +54,9 @@ impl Default for Config {
             last_game_filter: GameFilterMode::All,
             game_tcp_ports: DEFAULT_GAME_PORTS.into(),
             game_udp_ports: DEFAULT_GAME_PORTS.into(),
+            minecraft: false,
+            custom_tcp_ports: String::new(),
+            custom_udp_ports: String::new(),
             ipset_mode: IpsetMode::Loaded,
             fake_discord_udp: None,
             fake_game_udp: None,
@@ -137,6 +145,8 @@ mod tests {
         let config = Config::load(&path);
         assert!(config.pinned);
         assert_eq!(config.game_tcp_ports, DEFAULT_GAME_PORTS);
+        assert!(!config.minecraft);
+        assert!(config.custom_tcp_ports.is_empty());
 
         std::fs::write(&path, "{not json").unwrap();
         assert_eq!(Config::load(&path), Config::default());

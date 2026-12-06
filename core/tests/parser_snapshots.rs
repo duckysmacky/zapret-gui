@@ -47,6 +47,8 @@ fn upstream_strategies() {
                     engine,
                     youtube_ws: youtube_ws.as_ref(),
                     youtube_ws_mode: mode,
+                    extra_tcp_ports: "25565",
+                    extra_udp_ports: "19132",
                 };
                 let args = substitute_args(&strategy.args, &dirs, &settings);
                 assert!(

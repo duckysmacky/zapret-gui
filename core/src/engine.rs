@@ -188,6 +188,9 @@ impl Engine {
             game_filter: config.game_filter,
             game_tcp_ports: config.game_tcp_ports.clone(),
             game_udp_ports: config.game_udp_ports.clone(),
+            minecraft: config.minecraft,
+            custom_tcp_ports: config.custom_tcp_ports.clone(),
+            custom_udp_ports: config.custom_udp_ports.clone(),
             ipset_mode: config.ipset_mode,
             ipset_list_updated: self.paths.ipset_override_file().exists(),
             current_version: config.current_version.clone(),
@@ -488,6 +491,30 @@ impl Engine {
                 self.edit_config(|config| {
                     config.game_tcp_ports = tcp;
                     config.game_udp_ports = udp;
+                });
+                self.restart_if_running().await;
+                self.emit();
+                Ok(Reply::Ok)
+            }
+            Command::SetMinecraft { enabled } => {
+                self.edit_config(|config| config.minecraft = enabled);
+                self.restart_if_running().await;
+                self.emit();
+                Ok(Reply::Ok)
+            }
+            Command::SetCustomPorts {
+                tcp_ports,
+                udp_ports,
+            } => {
+                let tcp = runner::validate_optional_ports(&tcp_ports).ok_or_else(|| {
+                    CoreError::InvalidInput(format!("Неверные порты TCP: {tcp_ports}"))
+                })?;
+                let udp = runner::validate_optional_ports(&udp_ports).ok_or_else(|| {
+                    CoreError::InvalidInput(format!("Неверные порты UDP: {udp_ports}"))
+                })?;
+                self.edit_config(|config| {
+                    config.custom_tcp_ports = tcp;
+                    config.custom_udp_ports = udp;
                 });
                 self.restart_if_running().await;
                 self.emit();
@@ -981,6 +1008,7 @@ impl Engine {
             ))));
         }
 
+        let extra_tcp_ports = runner::merge_ports(config.minecraft, &config.custom_tcp_ports);
         let settings = runner::LaunchSettings {
             game_filter: config.game_filter,
             game_tcp_ports: &config.game_tcp_ports,
@@ -990,6 +1018,8 @@ impl Engine {
             engine,
             youtube_ws: youtube_ws.as_ref(),
             youtube_ws_mode: &config.youtube_ws_mode,
+            extra_tcp_ports: &extra_tcp_ports,
+            extra_udp_ports: &config.custom_udp_ports,
         };
         let spec = runner::launch_spec(&strategy, &bundle_dir, &runtime_lists, &settings);
         tracing::info!(

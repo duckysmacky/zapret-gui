@@ -169,6 +169,33 @@ async fn enable_scan_and_settings() {
             .is_err()
     );
 
+    engine
+        .handle(Command::SetMinecraft { enabled: true })
+        .await
+        .unwrap();
+    engine
+        .handle(Command::SetCustomPorts {
+            tcp_ports: " 27015 ".into(),
+            udp_ports: "".into(),
+        })
+        .await
+        .unwrap();
+    let state = engine.snapshot();
+    assert!(state.minecraft);
+    assert_eq!(state.custom_tcp_ports, "27015");
+    assert_eq!(state.custom_udp_ports, "");
+    assert_eq!(state.run_state, RunState::Running);
+    assert!(
+        engine
+            .handle(Command::SetCustomPorts {
+                tcp_ports: "abc".into(),
+                udp_ports: "".into()
+            })
+            .await
+            .is_err()
+    );
+    assert_eq!(engine.snapshot().custom_tcp_ports, "27015");
+
     engine.handle(Command::Disable).await.unwrap();
     assert_eq!(engine.snapshot().run_state, RunState::Stopped);
 
