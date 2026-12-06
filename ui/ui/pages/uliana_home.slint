@@ -252,15 +252,43 @@ export component UlianaHomePage inherits Rectangle {
                 }
 
                 if AppState.youtube-ws-supported: Card {
+                    property <bool> ws-enabled: AppState.youtube-ws-enabled;
+                    property <int> ws-index: AppState.youtube-ws-index;
+                    // Remembered so the switch turns back on with the last used mode.
+                    property <int> last-ws-index;
+
+                    init => {
+                        self.last-ws-index = AppState.youtube-ws-index;
+                    }
+                    changed ws-enabled => {
+                        ws-switch.checked = self.ws-enabled;
+                    }
+                    changed ws-index => {
+                        if self.ws-enabled {
+                            self.last-ws-index = self.ws-index;
+                        }
+                        ws-mode.current-index = self.last-ws-index;
+                    }
+
                     CardHeader {
                         icon: @image-url("../icons/zap.svg");
                         title: "Если не грузятся видео на YouTube";
-                        description: "Особый режим для видео на YouTube. Если ролики не грузятся, выбери ws-disorder (или попробуй другие). Видео может грузиться чуть медленнее.";
+                        description: "Особый режим для видео на YouTube. Включи, если ролики не грузятся. Обычно лучше ws-disorder, но можно попробовать и другие. Видео может грузиться чуть медленнее.";
+                        VerticalLayout {
+                            alignment: center;
+                            ws-switch := Switch {
+                                checked: AppState.youtube-ws-enabled;
+                                toggled => {
+                                    Commands.set-youtube-ws-mode(self.checked ? last-ws-index : -1);
+                                }
+                            }
+                        }
                     }
 
-                    ComboBox {
+                    ws-mode := ComboBox {
                         model: AppState.youtube-ws-modes;
-                        current-index <=> AppState.youtube-ws-index;
+                        current-index: last-ws-index;
+                        enabled: AppState.youtube-ws-enabled;
                         selected => {
                             Commands.set-youtube-ws-mode(self.current-index);
                         }

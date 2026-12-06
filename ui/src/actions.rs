@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use slint::ComponentHandle;
+use zapret_core::upstream::youtube_ws;
 use zapret_core::{
     Command, CoreClient, FakeSlot, Paths, Reply, ScanMode, Settings, Sound, TestMode, Theme,
     UserListKind,
@@ -311,7 +312,12 @@ pub fn wire(ui: &MainWindow, ctx: Ctx, quit: impl Fn() + 'static) {
     commands.on_set_youtube_ws_mode(move |index| {
         let mode = bridge::last_state()
             .and_then(|state| state.youtube_ws)
-            .and_then(|youtube_ws| youtube_ws.modes.get(usize::try_from(index).ok()?).cloned());
+            .and_then(|youtube_ws| match usize::try_from(index) {
+                Ok(index) => bridge::youtube_ws_modes(&youtube_ws)
+                    .get(index)
+                    .map(|mode| mode.to_string()),
+                Err(_) => Some(youtube_ws::DISABLED.to_string()),
+            });
         if let Some(mode) = mode {
             c.send(Command::SetYoutubeWsMode { mode });
         }

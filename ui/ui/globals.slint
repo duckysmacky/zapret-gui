@@ -84,8 +84,10 @@ export global AppState {
     in-out property <int> fake-discord-index;
     in-out property <int> fake-game-index;
     in property <bool> youtube-ws-supported;
+    in property <bool> youtube-ws-enabled;
+    // Without "disabled"; while off, points at the default mode.
     in property <[string]> youtube-ws-modes;
-    in-out property <int> youtube-ws-index;
+    in property <int> youtube-ws-index;
     in property <[CheckRow]> checks;
     in property <string> test-report;
     in property <bool> hosts-backup-available;
@@ -125,7 +127,7 @@ export global Commands {
     callback set-setting(string, int);
     // slot 0 Discord UDP, 1 game UDP; index into fake-names
     callback set-fake(int, int);
-    // index into youtube-ws-modes
+    // index into youtube-ws-modes, -1 turns it off
     callback set-youtube-ws-mode(int);
     callback finish-first-run();
     // Runs after the user confirmed a dialog.

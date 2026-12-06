@@ -4,6 +4,7 @@ use std::cell::RefCell;
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use zapret_core::report::result_lines;
+use zapret_core::upstream::youtube_ws;
 use zapret_core::{
     AppState as CoreState, CheckStatus, FixKind, GameFilterMode, IpsetMode, JobKind, RunState,
     ScanSummary, TestMode, Theme, YoutubeWsState,
@@ -332,18 +333,27 @@ pub fn theme_index(theme: Theme) -> i32 {
     }
 }
 
-fn youtube_ws_label(mode: &str) -> String {
-    match mode {
-        "disabled" => "Выключен".into(),
-        other => other.into(),
-    }
+/// Modes the switch can turn on, in bundle order; "disabled" is the switch itself.
+pub fn youtube_ws_modes(youtube_ws: &YoutubeWsState) -> Vec<&str> {
+    youtube_ws
+        .modes
+        .iter()
+        .map(String::as_str)
+        .filter(|mode| *mode != youtube_ws::DISABLED)
+        .collect()
 }
 
-/// The selected mode's index; an unknown selection runs as disabled, so it shows as disabled.
+/// An unknown selection runs as disabled, so it shows as off.
+fn youtube_ws_enabled(youtube_ws: &YoutubeWsState) -> bool {
+    youtube_ws_modes(youtube_ws).contains(&youtube_ws.selected.as_str())
+}
+
+/// The selected mode's index in `youtube_ws_modes`; while off, the default mode's.
 fn youtube_ws_index(youtube_ws: &YoutubeWsState) -> i32 {
-    let position = |name: &str| youtube_ws.modes.iter().position(|mode| mode == name);
+    let modes = youtube_ws_modes(youtube_ws);
+    let position = |name: &str| modes.iter().position(|mode| *mode == name);
     position(&youtube_ws.selected)
-        .or_else(|| position("disabled"))
+        .or_else(|| position(youtube_ws::DEFAULT_MODE))
         .map_or(0, |index| index as i32)
 }
 
@@ -505,13 +515,13 @@ pub fn apply(ui: &MainWindow, state: &CoreState) {
     if let Some(youtube_ws) = &state.youtube_ws {
         if changed(&|s| format!("{:?}", s.youtube_ws.as_ref().map(|ws| &ws.modes))) {
             global.set_youtube_ws_modes(strings(
-                youtube_ws
-                    .modes
-                    .iter()
-                    .map(|mode| youtube_ws_label(mode))
+                youtube_ws_modes(youtube_ws)
+                    .into_iter()
+                    .map(String::from)
                     .collect(),
             ));
         }
+        global.set_youtube_ws_enabled(youtube_ws_enabled(youtube_ws));
         global.set_youtube_ws_index(youtube_ws_index(youtube_ws));
     }
 
@@ -688,6 +698,28 @@ mod tests {
         }
         assert_eq!(ago(0, 30), "только что");
         assert_eq!(ago(0, 7200), "2 ч назад");
+    }
+
+    #[test]
+    fn youtube_ws_switch_and_index() {
+        let ws = |selected: &str| YoutubeWsState {
+            modes: ["disabled", "ws-fake", "ws-disorder", "ws-disorder2"]
+                .map(String::from)
+                .to_vec(),
+            selected: selected.into(),
+        };
+
+        assert_eq!(
+            youtube_ws_modes(&ws("ws-fake")),
+            ["ws-fake", "ws-disorder", "ws-disorder2"]
+        );
+        assert!(youtube_ws_enabled(&ws("ws-disorder2")));
+        assert_eq!(youtube_ws_index(&ws("ws-disorder2")), 2);
+
+        for off in ["disabled", "unknown"] {
+            assert!(!youtube_ws_enabled(&ws(off)));
+            assert_eq!(youtube_ws_index(&ws(off)), 1);
+        }
     }
 
     #[test]
